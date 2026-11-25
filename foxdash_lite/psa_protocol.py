@@ -369,8 +369,17 @@ def extract_hex_frames(lines: Sequence[str]) -> List[str]:
 
 
 def reassemble_isotp_raw_header(frames: Sequence[str]) -> ParsedPayload:
+    """Reassemble one ISO-TP response from ELM raw-header (ATH1/ATS0) lines.
+
+    A response is accepted only when it is internally consistent: exactly one
+    single frame, or one first frame followed by consecutive frames whose
+    sequence numbers run 1, 2, ... (mod 16) and which together carry at least
+    the declared length. A lost, repeated or reordered CAN frame would
+    otherwise shift every later byte and decode as plausible-looking values.
+    """
     payload = bytearray()
     expected_len: Optional[int] = None
+    next_sequence: Optional[int] = None  # None until a first frame is seen
     saw_any = False
 
     for frame in frames:
@@ -386,28 +395,43 @@ def reassemble_isotp_raw_header(frames: Sequence[str]) -> ParsedPayload:
         if not data:
             continue
 
-        saw_any = True
         pci = data[0]
         frame_type = pci >> 4
 
         if frame_type == 0x0:  # single frame
+            if saw_any:
+                return ParsedPayload(None, None, "", "", "isotp unexpected single frame")
             length = pci & 0x0F
+            if length == 0 or len(data) - 1 < length:
+                return ParsedPayload(None, None, "", "", f"isotp short single frame ({len(data) - 1} of {length} bytes)")
             payload.extend(data[1:1 + length])
             expected_len = length
         elif frame_type == 0x1:  # first frame
+            if saw_any:
+                return ParsedPayload(None, None, "", "", "isotp unexpected first frame")
             if len(data) < 2:
                 return ParsedPayload(None, None, "", "", "short first frame")
             expected_len = ((pci & 0x0F) << 8) | data[1]
             payload.extend(data[2:])
+            next_sequence = 1
         elif frame_type == 0x2:  # consecutive frame
+            if next_sequence is None:
+                return ParsedPayload(None, None, "", "", "isotp consecutive frame without first frame")
+            sequence = pci & 0x0F
+            if sequence != next_sequence:
+                return ParsedPayload(None, None, "", "", f"isotp sequence error (expected {next_sequence:X}, got {sequence:X})")
+            next_sequence = (next_sequence + 1) & 0x0F
             payload.extend(data[1:])
         else:
             return ParsedPayload(None, None, "", "", f"unsupported ISO-TP frame type {frame_type}")
+        saw_any = True
 
     if not saw_any:
         return ParsedPayload(None, None, "", "", "no hex frames")
 
     if expected_len is not None:
+        if len(payload) < expected_len:
+            return ParsedPayload(None, None, payload.hex().upper(), "", f"isotp incomplete ({len(payload)} of {expected_len} bytes)")
         payload = payload[:expected_len]
 
     payload_bytes = bytes(payload)
