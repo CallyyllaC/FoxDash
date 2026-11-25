@@ -18,6 +18,8 @@ from textual.widget import Widget
 from textual.widgets import Static
 
 from .formatting import (
+    range_cells,
+    score_cells,
     CYAN,
     FUCHSIA,
     fmt,
@@ -251,6 +253,8 @@ class FoxDashApp(App[None]):
     """Textual prototype for the 4-inch dashboard UI."""
 
     CSS_PATH = "theme.tcss"
+    # D3: finish a bar's glide once it draws the same cells as its target.
+    BAR_CELL_SNAP = True
 
     BINDINGS = [
         ("q", "quit", "Quit"),
@@ -286,6 +290,12 @@ class FoxDashApp(App[None]):
         self.trends = TrendTracker()
         # Visual-only interpolation. Values/states remain raw/published.
         self._bar_visuals: dict[str, float] = {}
+        # D3 (owner-approved 2026-11-25): an eased bar snaps to its target
+        # once it already draws the same number of cells, and a card whose
+        # bars have all settled is not rebuilt until its snapshot or trend
+        # arrows change. See docs/review/wp1-findings.md D3.
+        self._card_animating = False
+        self._card_memo: dict[str, tuple[Any, Any] | None] = {}
         self._bar_alpha = 0.35
         self._dpf_visual_temp: float | None = None
         self._dpf_thermal_alpha = 0.22
@@ -597,12 +607,12 @@ class FoxDashApp(App[None]):
         self._update_static(dpf, self.render_dpf(snap))
         self._apply_dpf_temperature_style(dpf, snap.fapTemp)
         self._update_score_border_titles(snap)
-        self.query_one("#efficiency_card", DitherCard).update_if_changed(self.render_efficiency(snap))
-        self.query_one("#mood_card", DitherCard).update_if_changed(self.render_mood(snap))
-        self.query_one("#driver_card", DitherCard).update_if_changed(self.render_driver(snap))
-        self.query_one("#thermal_system_card", DitherCard).update_if_changed(self.render_thermal_system(snap))
-        self.query_one("#pressure_card", DitherCard).update_if_changed(self.render_pressure(snap))
-        self.query_one("#flow_card", DitherCard).update_if_changed(self.render_flow_exhaust(snap))
+        self._update_card("efficiency_card", self.render_efficiency, snap)
+        self._update_card("mood_card", self.render_mood, snap)
+        self._update_card("driver_card", self.render_driver, snap)
+        self._update_card("thermal_system_card", self.render_thermal_system, snap)
+        self._update_card("pressure_card", self.render_pressure, snap)
+        self._update_card("flow_card", self.render_flow_exhaust, snap)
         self._apply_card_alert_styles(snap)
         if self.show_debug:
             self._update_static(self.query_one("#debug_card", Static), self.render_debug(snap, state.environment, power))
@@ -620,7 +630,23 @@ class FoxDashApp(App[None]):
         self._static_keys[widget_id] = key
         widget.update(content, layout=False)
 
-    def _animated_value(self, key: str, target: Any) -> Any:
+    def _update_card(self, name: str, render: Callable[[TelemetrySnapshot], RenderableType], snap: TelemetrySnapshot) -> None:
+        """Rebuild a card unless its last build was settled on the same inputs.
+
+        A card's content depends only on the snapshot, the trend arrows
+        (updated once per new sample) and its bars' eased positions. When the
+        previous build used the same snapshot and trend state and none of its
+        bars was still moving, rebuilding would produce the identical
+        renderable, so the work is skipped.
+        """
+        memo = self._card_memo.get(name)
+        if memo is not None and memo[0] is snap and memo[1] == self._last_trend_key:
+            return
+        self._card_animating = False
+        self.query_one(f"#{name}", DitherCard).update_if_changed(render(snap))
+        self._card_memo[name] = None if self._card_animating else (snap, self._last_trend_key)
+
+    def _animated_value(self, key: str, target: Any, cells: Callable[[float], int] | None = None) -> Any:
         if not isinstance(target, (int, float)):
             return target
         t = float(target)
@@ -632,11 +658,17 @@ class FoxDashApp(App[None]):
             self._bar_visuals[key] = t
             return t
         current = prev + (t - prev) * self._bar_alpha
+        if cells is not None and self.BAR_CELL_SNAP and cells(current) == cells(t):
+            # Already drawing the target's cells: the rest of the glide
+            # would not change a single cell, so finish it now (D3).
+            current = t
         self._bar_visuals[key] = current
+        if current != t:
+            self._card_animating = True
         return current
 
     def _score_bar(self, key: str, value: Any, *, width: int = 10, muted: bool = False) -> Text:
-        visual = self._animated_value(f"score:{key}", value)
+        visual = self._animated_value(f"score:{key}", value, lambda v: score_cells(v, width))
         return score_bar(visual, width=width, style_value=value, muted=muted)
 
     def _hero_score_bar(
@@ -654,7 +686,7 @@ class FoxDashApp(App[None]):
         dark card-family track is static, so the active fill grows *inside* a
         stable rail rather than appearing to float in the card.
         """
-        visual = self._animated_value(f"hero-score:{key}", value)
+        visual = self._animated_value(f"hero-score:{key}", value, lambda v: score_cells(v, width))
         return hero_score_bar(
             visual,
             width=width,
@@ -678,7 +710,9 @@ class FoxDashApp(App[None]):
             target = abs(float(value))
         else:
             target = value
-        visual = self._animated_value(f"metric:{key}", target)
+        visual = self._animated_value(
+            f"metric:{key}", target, lambda v: range_cells(v, lo=lo, hi=hi, width=width, kind=kind, scale=scale)
+        )
         return range_bar(visual, lo=lo, hi=hi, width=width, kind=kind, style_value=value, scale=scale)
 
     def _obd_status_kind(self, s: TelemetrySnapshot) -> str:

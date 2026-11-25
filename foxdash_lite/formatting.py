@@ -367,6 +367,27 @@ def metric_state_style(kind: str, value: Any) -> str:
     return CYAN
 
 
+def score_cells(value: float, width: int) -> int:
+    """Filled cells ``score_bar``/``hero_score_bar`` draw for ``value``."""
+    v = clamp(float(value), 0.0, 100.0)
+    return max(0, min(width, int(round((v / 100.0) * width))))
+
+
+def range_cells(value: float, *, lo: float, hi: float, width: int, kind: str = "", scale: str | None = None) -> int:
+    """Filled cells ``range_bar`` draws for ``value`` (same arithmetic)."""
+    if hi <= lo:
+        return 0
+    t = clamp((float(value) - lo) / (hi - lo), 0.0, 1.0)
+    kind_l = (kind or "").lower()
+    if scale is None:
+        scale = "sqrt" if kind_l in {"boost", "rail", "map", "dpf_diff", "fap_diff", "boost_delta", "rail_delta"} else "linear"
+    if scale == "sqrt":
+        t = math.sqrt(t)
+    elif scale == "log":
+        t = math.log1p(9.0 * t) / math.log1p(9.0)
+    return max(0, min(width, int(round(t * width))))
+
+
 def range_bar(
     value: Any,
     *,
