@@ -142,6 +142,10 @@ class TelemetrySnapshot:
     ambientLightSensorOk: bool = False
     ambientLightState: str = "unavailable"
 
+    # Exhaust lambda from 21CB8001 offset 4 (WP2: median ratio 1.007 to
+    # air/(fuel x 14.5)). 8.000 is the ECU's saturation value on fuel cut.
+    lambdaValue: Optional[float] = None
+
 
 DISPLAY_FIELD_NAMES = [
     "timestamp", "sample",
@@ -159,4 +163,6 @@ DISPLAY_FIELD_NAMES = [
     "efficiencyScore", "effOperatingZone", "effLoad", "effThermal", "effFlow",
     "moodScore", "moodThermalComfort", "moodStrain", "moodDelivery", "moodElectrical", "moodState",
     "ambientLuxRaw", "ambientLuxFiltered", "ambientLightSensorOk", "ambientLightState",
+    # Appended (WP2) so older readers keep their column positions.
+    "lambdaValue",
 ]

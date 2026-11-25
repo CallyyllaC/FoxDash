@@ -668,6 +668,7 @@ def build_proxy_values(canonical: dict[str, Any], rolling: TelemetryRollingState
         "inj2FlowCorr": canonical.get("inj2FlowCorr"),
         "inj3FlowCorr": canonical.get("inj3FlowCorr"),
         "inj4FlowCorr": canonical.get("inj4FlowCorr"),
+        "lambdaValue": parse_float(canonical.get("lambda")),
     }
     out["drivingState"] = derive_driving_state(out, rolling, now_s)
     out["driveStateConfidence"] = derive_drive_state_confidence(out)
@@ -1090,6 +1091,7 @@ def canonical_from_ui_display_row(row: dict[str, Any]) -> dict[str, Any]:
     c["fapAdditiveRemain"] = parse_float(get(row, "fapAdditiveRemain"))
     for name in ("inj1FlowCorr", "inj2FlowCorr", "inj3FlowCorr", "inj4FlowCorr"):
         c[name] = parse_float(get(row, name))
+    c["lambda"] = parse_float(get(row, "lambdaValue", "lambda"))
     return c
 
 

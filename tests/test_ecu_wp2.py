@@ -1,0 +1,116 @@
+"""WP2 regression tests built from real recorded responses (2026-07-03 journey).
+
+Evidence for every expectation is in docs/review/ecu-parameter-catalogue.md.
+"""
+from __future__ import annotations
+
+import unittest
+
+from foxdash_lite.app import FoxDashApp
+from foxdash_lite.psa_protocol import (
+    FIELD_MAP,
+    Confidence,
+    build_canonical,
+    clean_response_lines,
+    decode_body,
+    extract_hex_frames,
+    reassemble_isotp_raw_header,
+)
+from foxdash_lite.telemetry import DISPLAY_FIELD_NAMES, TelemetrySnapshot
+from foxdash_lite.telemetry_calibration import CalibratedTelemetryEngine
+
+# psa_raw_blocks_20260703_193859.csv, sample 1 (engine idling, stationary).
+RAW = {
+    "21CB8001": "688102761FF03260000\r6882104100307EA05C5\r688225C003680000503\r68823AC009803140029\r68824002900016B03E9\r688250050027838\r\r>",
+    "21CC8001": "688101F61FF032500A0\r68821019A00CD000000\r6882232FFFFFF8F1388\r68823138813884801FF\r6882400FF0103\r\r>",
+    "21CD8001": "688101161FF03250049\r688210000FF00000022\r6882200CD02FA\r\r>",
+}
+
+
+def body(command: str) -> bytes:
+    parsed = reassemble_isotp_raw_header(extract_hex_frames(clean_response_lines(RAW[command])))
+    assert parsed.body is not None, parsed.parse_status
+    return parsed.body
+
+
+def decoded(*commands: str) -> dict:
+    return {command: decode_body(command, body(command)) for command in commands}
+
+
+class RecordedDecodeTests(unittest.TestCase):
+    def test_lambda_is_exposed_from_o2mixture(self) -> None:
+        cb = decode_body("21CB8001", body("21CB8001"))
+        self.assertAlmostEqual(cb["O2mixture"]["value"], 1.040, places=6)  # 0x0410
+        self.assertEqual(cb["O2mixture"]["unit"], "lambda")
+        row = build_canonical(decoded("21CB8001", "21CC8001", "21CD8001"))
+        self.assertAlmostEqual(row["lambda"], 1.040, places=6)
+
+    def test_additive_remaining_plus_dosed_equals_reference(self) -> None:
+        cb = decode_body("21CB8001", body("21CB8001"))
+        self.assertEqual(cb["FAPAdditiveVol"]["value"], 940)
+        self.assertEqual(cb["FAPAdditiveRemain"]["value"] + cb["FAPdeposits"]["value"], 940)
+
+    def test_regeneration_interval_and_counters(self) -> None:
+        cb = decode_body("21CB8001", body("21CB8001"))
+        self.assertEqual(cb["Avg10regen"]["raw"], 1001)
+        self.assertEqual(cb["LastRegen"]["raw"], 363)
+        self.assertEqual(cb["FAPdistance"]["raw"], 161848)
+        self.assertEqual(cb["FAPdistance"]["raw"] % 8, 0)
+
+    def test_constant_supply_words_are_not_presented_as_measurements(self) -> None:
+        cc = decode_body("21CC8001", body("21CC8001"))
+        for name in ("Supply5V_1", "Supply5V_2", "Supply5V_3"):
+            self.assertEqual(cc[name]["raw"], 5000)
+            self.assertEqual(cc[name]["confidence"], Confidence.UNKNOWN)
+        self.assertIsNone(cc["AlternatorProgressiveChargeRef"]["value"])  # always 0xFF
+
+    def test_rejected_fields_do_not_feed_the_dashboard(self) -> None:
+        rejected = {f.name for f in FIELD_MAP if f.confidence == Confidence.REJECTED}
+        self.assertEqual(rejected, {"AirMixerElectrovalve"})
+        snapshot_fields = set(DISPLAY_FIELD_NAMES)
+        self.assertNotIn("airMixerElectrovalve", snapshot_fields)
+
+
+class HeaderFallbackTests(unittest.TestCase):
+    def test_rpm_and_speed_fall_back_when_21cc_is_missing(self) -> None:
+        row = build_canonical(decoded("21CB8001", "21CD8001"))
+        cd = decode_body("21CD8001", body("21CD8001"))
+        self.assertEqual(row["rpm"], cd["RPM"]["value"])
+        self.assertEqual(row["speed_mph"], cd["Speed"]["value"])
+        self.assertIsNone(row["accelPedal"])
+
+    def test_21cc_values_are_preferred(self) -> None:
+        row = build_canonical(decoded("21CB8001", "21CC8001", "21CD8001"))
+        cc = decode_body("21CC8001", body("21CC8001"))
+        self.assertEqual(row["rpm"], cc["RPM"]["value"])
+
+
+class SnapshotLambdaTests(unittest.TestCase):
+    def test_engine_publishes_lambda(self) -> None:
+        row = build_canonical(decoded("21CB8001", "21CC8001", "21CD8001"))
+        snapshot = CalibratedTelemetryEngine().process(row, source_time_s=0.0)
+        self.assertAlmostEqual(snapshot.lambdaValue, 1.040, places=6)
+        self.assertEqual(DISPLAY_FIELD_NAMES[-1], "lambdaValue")
+
+
+class FlowAlertThresholdTests(unittest.TestCase):
+    """O2: the alert uses the delivery-score tolerance max(55 mg, 11 %)."""
+
+    def _alert(self, error: float, target: float) -> bool:
+        return FoxDashApp._air_flow_alert(TelemetrySnapshot(timestamp="", sample=0, airFlowError=error, airFlowSetting=target))
+
+    def test_normal_tracking_error_is_not_an_alert(self) -> None:
+        self.assertFalse(self._alert(40.0, 600.0))   # was an alert at > 20 mg
+        self.assertFalse(self._alert(-54.0, 300.0))
+
+    def test_large_errors_still_alert(self) -> None:
+        self.assertTrue(self._alert(80.0, 600.0))    # allowed 66 mg
+        self.assertTrue(self._alert(-120.0, 900.0))  # allowed 99 mg
+        self.assertTrue(self._alert(60.0, None))     # missing target: 55 mg floor
+
+    def test_missing_error_is_not_an_alert(self) -> None:
+        self.assertFalse(self._alert(None, 600.0))
+
+
+if __name__ == "__main__":
+    unittest.main()

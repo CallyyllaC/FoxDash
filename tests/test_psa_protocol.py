@@ -220,28 +220,35 @@ class PsaProtocolEvidenceTests(unittest.TestCase):
             "CoolingFanDemandRaw",
             "CoolingFanStatusRaw",
         }
+        # WP2 (2026-11-25) evidence: O2mixture is lambda, FAPdistance a km
+        # counter (docs/review/ecu-parameter-catalogue.md).
+        confirmed_identity |= {"O2mixture", "FAPdistance"}
         candidate = {
             "TurboValve",
             "InjCntrlV",
             "O2heating",
-            "Supply5V_2",
-            "Supply5V_3",
             "ShortTermRegenCapacity",
             "LongTermRegenCapacity",
             "OilLevelSensorV",
-            "AirMixerElectrovalve",
             "PowerConsumersRegenAuth",
             "EGRCoolerBypassRepeat",
         }
+        # Constant in every recorded response, so not live measurements.
+        unknown = {"Supply5V_1", "Supply5V_2", "Supply5V_3", "AlternatorProgressiveChargeRef"}
+        provisional = {"FilteredAmbientTemp_C", "EngineFuellingMode", "Avg10regen", "FAPdeposits"}
         by_name = {item.name: item for item in FIELD_MAP}
         for name in confirmed:
             self.assertEqual(by_name[name].confidence, Confidence.CONFIRMED, name)
         for name in confirmed_identity:
             self.assertEqual(by_name[name].confidence, Confidence.CONFIRMED_IDENTITY, name)
-        self.assertEqual(by_name["FilteredAmbientTemp_C"].confidence, Confidence.PROVISIONAL)
-        self.assertEqual(by_name["EngineFuellingMode"].confidence, Confidence.PROVISIONAL)
+        for name in provisional:
+            self.assertEqual(by_name[name].confidence, Confidence.PROVISIONAL, name)
         for name in candidate:
             self.assertEqual(by_name[name].confidence, Confidence.CANDIDATE, name)
+        for name in unknown:
+            self.assertEqual(by_name[name].confidence, Confidence.UNKNOWN, name)
+        # Contradicted by the data: kept for evidence, not for display.
+        self.assertEqual(by_name["AirMixerElectrovalve"].confidence, Confidence.REJECTED)
 
 
 if __name__ == "__main__":

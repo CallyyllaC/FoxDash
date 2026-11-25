@@ -366,6 +366,22 @@ class FoxDashApp(App[None]):
     def _abs_over(value: Any, limit: float) -> bool:
         return isinstance(value, (int, float)) and abs(float(value)) > limit
 
+    # Air-mass tracking tolerance shared with the calibrated delivery score
+    # (telemetry_calibration.score_flow_efficiency): max(55 mg, 11 % of
+    # target). The former fixed 20 mg sat at the median normal tracking error
+    # (16 mg over 127k recorded polls) and lit the card in 43 % of driving.
+    AIR_FLOW_ALERT_MIN_MG = 55.0
+    AIR_FLOW_ALERT_FRACTION = 0.11
+
+    @classmethod
+    def _air_flow_alert(cls, s: TelemetrySnapshot) -> bool:
+        error = s.airFlowError
+        if not isinstance(error, (int, float)):
+            return False
+        target = s.airFlowSetting if isinstance(s.airFlowSetting, (int, float)) else 0.0
+        allowed = max(cls.AIR_FLOW_ALERT_MIN_MG, abs(float(target)) * cls.AIR_FLOW_ALERT_FRACTION)
+        return abs(float(error)) > allowed
+
     # Day/night palette endpoints. The day endpoint is the current full-bright
     # dashboard. The night endpoint is intentionally still readable rather than
     # trying to turn the car display into an almost-black stealth game HUD.
@@ -526,7 +542,7 @@ class FoxDashApp(App[None]):
             ),
             "pressure_card": self._abs_over(s.railErrorProxy, 160) or self._abs_over(s.boostErrorProxy, 220),
             "flow_card": (
-                self._abs_over(s.airFlowError, 20)
+                self._air_flow_alert(s)
                 or self._abs_over(s.egrError, 20)
                 or self._abs_over(s.airMixerError, 20)
             ),
@@ -705,10 +721,13 @@ class FoxDashApp(App[None]):
         return "--"
 
     def _regen_remaining_text(self, s: TelemetrySnapshot) -> str:
-        """Estimated distance until next regen from avg interval minus last regen.
+        """Distance until the ECU's distance-scheduled regeneration.
 
-        This is a practical display estimate, not ECU prophecy. Tiny dashboard,
-        tiny fortune teller, all suitably suspicious.
+        ``avg10Regen_mi`` is not a running average: WP2 found it constant at
+        1001 km while both recorded regenerations began exactly when
+        ``lastRegen_mi`` reached 1000 km, so this difference is the distance
+        to the scheduled regeneration (a soot-driven one may still come
+        sooner).
         """
         if isinstance(s.avg10Regen_mi, (int, float)) and isinstance(s.lastRegen_mi, (int, float)):
             remaining = float(s.avg10Regen_mi) - float(s.lastRegen_mi)
@@ -1220,7 +1239,8 @@ class FoxDashApp(App[None]):
             ("EGR", f"{fmt(s.egrActual)}/{fmt(s.egrTarget)} err {signed(s.egrError)}"),
             ("Mixer", f"{fmt(s.airMixerActual)}/{fmt(s.airMixerTarget)} err {signed(s.airMixerError)}"),
             ("FAP", f"{fmt(s.dpfSoot, 3)}g {s.dpfStatus}{s.dpfTrendArrow} temp {fmt(s.fapTemp)}°C diff {fmt_pressure(s.dpfDiffProxy)}"),
-            ("Regen", f"last {fmt(s.lastRegen_mi)} mi | avg {fmt(s.avg10Regen_mi)} mi | life {fmt(s.fapLifeLeft_mi)} mi"),
+            ("Regen", f"last {fmt(s.lastRegen_mi)} mi | interval {fmt(s.avg10Regen_mi)} mi | life {fmt(s.fapLifeLeft_mi)} mi"),
+            ("Lambda", f"{fmt(s.lambdaValue, 3)}{' (fuel cut)' if isinstance(s.lambdaValue, (int, float)) and s.lambdaValue >= 7.999 else ''}"),
             ("Additive", f"full {fmt(s.fapAdditiveVol)} mL | remain {fmt(s.fapAdditiveRemain)} mL | est {fmt(s.fapAdditivePercent)}%"),
             ("Inj corr", f"{signed(s.inj1FlowCorr,2)} {signed(s.inj2FlowCorr,2)} {signed(s.inj3FlowCorr,2)} {signed(s.inj4FlowCorr,2)}"),
         ]
