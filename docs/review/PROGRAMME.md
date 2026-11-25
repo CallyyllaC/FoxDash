@@ -63,7 +63,7 @@ Deferred (with justification).
 | 2.8 Decoding corrections + tests | Validated | `d8936a9`, `959ba4a`; `tests/test_ecu_wp2.py` (real responses) |
 | 2.9 HTML ECU report | Validated | `wp2-ecu-report.html` (published privately: https://claude.ai/artifact/7s7aJxA8CVuPcRRAm1hkVe) |
 | Independent review of interpretations | Validated | 2 refuted, 3 weakened, all corrected (`959ba4a`); findings §8 |
-| Final code review of the change set | In progress | Fresh-context reviewer on `git diff bdae72c..HEAD -- foxdash_lite tests` |
+| Final code review of the change set | Validated | No high-severity findings; 3 low-severity unknown-log issues fixed in `2cd88da` |
 | Hardware / external validation | Blocked (hardware) | Catalogue V1–V6, `deployment-plan.md` |
 
 ## Commits made by this programme
@@ -86,6 +86,8 @@ Deferred (with justification).
 | `359b04a` | 2 | tools(ecu): corpus, survey and evidence analysis |
 | `959ba4a` | 2 | fix(ecu): apply the independent review of the interpretations |
 | `adf2506` | 2 | docs(ecu): findings, catalogue, report, deployment plan |
+| `8e1b6be` | — | docs: consolidated summary and ledger |
+| `2cd88da` | 1 | fix: unknown-byte log robustness (final code review) |
 
 ## Reproducing the WP1 evidence
 

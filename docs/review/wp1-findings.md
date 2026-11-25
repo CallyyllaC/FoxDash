@@ -22,7 +22,7 @@ Status: Implemented & validated · Deferred (justified) · Rejected · Owner dec
 |---|---|---|---|---|---|
 | R1 | runtime, obd_reader | Any exception in logging or scoring during a poll was treated as a serial fault, so the adapter was closed and re-initialised. A full SD card left the dashboard permanently "reconnecting". | High | Validated | `b9f7566` |
 | R2 | psa_protocol (ISO-TP) | Reassembly ignored consecutive-frame sequence numbers and the declared length. A lost, repeated or truncated frame decoded as a valid, shifted body. | Medium | Validated | `6becfd9` |
-| R3 | telemetry_logger | The unknown-byte timeseries header was frozen from the first decoded poll. Commands absent from that poll were silently dropped all journey. | Medium | Validated | `b9f7566` |
+| R3 | telemetry_logger | The unknown-byte timeseries header was frozen from the first decoded poll. Commands absent from that poll were silently dropped all journey. | Medium | Validated | `b9f7566`, `2cd88da` |
 | R4 | obd_reader | No recovery when the adapter stays open but the ECU stops answering. Setup only re-ran after a serial exception. | Medium | Implemented; needs car | `9c711d2` |
 | R5 | conversion | `convert-log` re-scored with the pass-1 engine, not the calibrated engine the dashboard uses. | Medium | Validated | `c191174` |
 | R6 | runtime, source_adapters | Replay derived acceleration, DPF trend and mood dwell from wall-clock time, so replay speed scaled them. The website export runs at 2×. | Low | Validated | `c191174` |
@@ -122,6 +122,17 @@ column outside the header is noted once.
 
 **Validation:** Two new tests. Normal journeys produce byte-identical files
 (see P1 equivalence).
+
+**Follow-up from the final code review (`2cd88da`).** The first version of
+the deferred header had three weaknesses, now fixed and tested:
+
+- a failed open lost the stream for the journey;
+- close() racing a late reader could open the file twice;
+- buffered rows waited up to 200 polls in RAM.
+
+The open now happens before the header is set, failures are counted and
+retried, the decide-and-open step runs under the logger lock, and the wait
+is also capped at 30 s.
 
 ## R4 — No recovery from a silent ECU (Medium; needs car)
 

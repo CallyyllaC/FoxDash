@@ -57,12 +57,16 @@
 
 ## Validation status
 
-- 158 automated tests pass (118 at baseline). Smoke tests pass except
+- 161 automated tests pass (118 at baseline). Smoke tests pass except
   `smoke_test_regime_training`, which fails identically on `bdae72c` because
   the offline trainer needs pandas/scikit-learn from
   `tools/calibration/requirements.txt`.
 - Representative journeys replay cleanly through the final pipeline: a
   regeneration drive (7,777 polls), a 97-minute drive (7,732) and an
   all-`CAN ERROR` session (695).
+- A final fresh-context code review of `bdae72c..HEAD` found no high-severity
+  bugs. It confirmed three low-severity weaknesses in the deferred
+  unknown-byte log, now fixed (`2cd88da`), and verified byte-, bit- and
+  frame-equivalence of the performance changes independently.
 - Needs the car or the Pi: `hardware-validation.md` H1–H7 and catalogue
   V1–V6, in the order given in `deployment-plan.md`.
