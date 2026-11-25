@@ -223,7 +223,11 @@ class TrendTracker:
         "airMixerActual": 1.5,
         "airMixerError": 1.5,
         "airCPress_bar": 0.2,
+        "lambdaValue": 0.08,
     }
+    # Readings that are a state, not a level, and must not drive an arrow:
+    # lambda 8.000 is the ECU's saturation value on overrun fuel cut.
+    SATURATION: dict[str, float] = {"lambdaValue": 7.999}
 
     def __init__(self, maxlen: int = 8) -> None:
         self.maxlen = maxlen
@@ -233,6 +237,8 @@ class TrendTracker:
         for key in self.THRESHOLDS:
             value = getattr(snapshot, key, None)
             if isinstance(value, (int, float)):
+                if key in self.SATURATION and value >= self.SATURATION[key]:
+                    continue
                 q = self._history.setdefault(key, deque(maxlen=self.maxlen))
                 q.append(float(value))
 
@@ -1015,16 +1021,19 @@ class FoxDashApp(App[None]):
         text.append(f"{fmt(s.fapTemp, 0)}°C", style="bold white")
         text.append(" | Regen in ", style="dim")
         text.append(self._regen_remaining_text(s), style="bold white")
+        # Both are ECU estimates (WP2): additive remaining is 940 minus the
+        # additive dosed, not a level reading, and DPF life moves in ~120 km
+        # recomputed steps. The "~" says so without hiding either figure.
         text.append(" | Eolys ", style="dim")
         if isinstance(s.fapAdditivePercent, (int, float)):
-            text.append(f"{s.fapAdditivePercent:.0f}%", style="bold cyan")
+            text.append(f"~{s.fapAdditivePercent:.0f}%", style="bold cyan")
         elif isinstance(s.fapAdditiveRemain, (int, float)):
-            text.append(f"{s.fapAdditiveRemain:.0f}mL", style="bold cyan")
+            text.append(f"~{s.fapAdditiveRemain:.0f}mL", style="bold cyan")
         else:
             text.append("--", style="dim")
         if isinstance(s.fapLifeLeft_mi, (int, float)):
             text.append(" DPF ", style="dim")
-            text.append(self._miles_compact(s.fapLifeLeft_mi), style="bold white")
+            text.append("~" + self._miles_compact(s.fapLifeLeft_mi), style="bold white")
         return text
 
     def _three_line_hero(
@@ -1142,17 +1151,66 @@ class FoxDashApp(App[None]):
         ]))
         return table
 
+    @staticmethod
+    def _economy_text(s: TelemetrySnapshot) -> Text:
+        """Instantaneous economy beside the journey average.
+
+        Fuel use comes from the ECU's injected quantity and engine speed
+        (WP2). Moving: imperial mpg, matching the dashboard's mph and miles.
+        Overrun fuel cut burns nothing, so it says "fuel cut" rather than an
+        infinite mpg. Stationary: litres per hour.
+        """
+        text = Text(justify="center", no_wrap=True, overflow="crop")
+        moving = isinstance(s.speed_mph, (int, float)) and s.speed_mph >= 3.0
+        fuel = s.injFlow if isinstance(s.injFlow, (int, float)) else None
+        running = isinstance(s.rpm, (int, float)) and s.rpm >= 300.0
+        if not running or fuel is None:
+            text.append("--", style="bold white")
+        elif moving and fuel <= 0.05:
+            text.append("fuel cut", style=f"bold {CYAN}")
+        elif moving and isinstance(s.economyInstant_mpg, (int, float)):
+            mpg = s.economyInstant_mpg
+            text.append("99+ mpg" if mpg >= 99.5 else f"{mpg:.0f} mpg", style="bold white")
+        elif isinstance(s.fuelRate_lph, (int, float)):
+            text.append(f"{s.fuelRate_lph:.1f} L/h", style="bold white")
+        else:
+            text.append("--", style="bold white")
+        if isinstance(s.economyTrip_mpg, (int, float)):
+            text.append("  trip ", style="dim")
+            text.append(f"{s.economyTrip_mpg:.0f} mpg", style=f"bold {CYAN}")
+        return text
+
+    @staticmethod
+    def _lambda_reading(s: TelemetrySnapshot) -> tuple[Text, float | None]:
+        """Exhaust lambda for the Flow/Exhaust card (WP2: 21CB8001 +4).
+
+        Lean running is normal for a diesel, so the value carries no warning
+        colour. With the engine stopped the ECU reports fixed defaults, and
+        8.000 is its saturation value, shown as fuel cut when no fuel is
+        injected and as ">8.0" otherwise.
+        """
+        lam = s.lambdaValue
+        running = isinstance(s.rpm, (int, float)) and s.rpm >= 300.0
+        if not isinstance(lam, (int, float)) or not running:
+            return Text("--", style="bold white"), None
+        if not s.lambdaReady:
+            # Post-start default while the sensor heats, not a measurement.
+            return Text("warm-up", style="dim"), None
+        if lam >= 7.999:
+            if isinstance(s.injFlow, (int, float)) and s.injFlow <= 0.05:
+                return Text("fuel cut", style=f"bold {CYAN}"), None
+            return Text(">8.0", style="bold white"), 8.0
+        return Text(f"{lam:.2f}", style="bold white"), float(lam)
+
     def render_driver(self, s: TelemetrySnapshot) -> RenderableType:
         """Driver inputs with bars only on RPM and speed.
 
-        Gear and acceleration deliberately span the *entire* right-hand area
+        Gear and economy deliberately span the *entire* right-hand area
         that RPM/Speed normally divide into value + bar columns. They are
         centred in that merged space, not parked in the normal value column.
+        The session acceleration range that used to fill the last row now
+        lives in the debug view.
         """
-        if isinstance(s.relativeAccelSessionMin_mps2, (int, float)) and isinstance(s.relativeAccelSessionMax_mps2, (int, float)):
-            accel_range = f"{s.relativeAccelSessionMin_mps2:+.1f}/{s.relativeAccelSessionMax_mps2:+.1f}"
-        else:
-            accel_range = "--/--"
 
         def live_row(value: str, bar: RenderableType) -> Table:
             row = Table.grid(expand=True)
@@ -1188,7 +1246,7 @@ class FoxDashApp(App[None]):
             ),
         )
         table.add_row("Gear", Align.center(Text(str(s.gear or "--"), style="bold white")))
-        table.add_row("Acceleration", Align.center(Text(accel_range, style="bold white")))
+        table.add_row("Economy", Align.center(self._economy_text(s)))
         return table
 
     def render_pressure(self, s: TelemetrySnapshot) -> RenderableType:
@@ -1206,10 +1264,18 @@ class FoxDashApp(App[None]):
         table.add_row(metric_table(
             ("Air", value_delta_text(fmt_sig(s.airFlowMeasured), s.airFlowError, delta_kind="air_delta"), bar_with_trend(self._metric_bar("airFlowMeasured", s.airFlowMeasured, lo=100, hi=900, kind="airflow", width=14), self.trends.arrow("airFlowMeasured"))),
             ("EGR", value_delta_percent_text(f"{fmt_sig(s.egrActual)}%", s.egrError, delta_kind="egr_delta"), bar_with_trend(self._metric_bar("egrActual", s.egrActual, lo=0, hi=100, kind="egr", width=14), self.trends.arrow("egrActual"))),
-            ("AirMix", value_delta_percent_text(f"{fmt_sig(s.airMixerActual)}%", s.airMixerError, delta_kind="airmixer_delta"), bar_with_trend(self._metric_bar("airMixerActual", s.airMixerActual, lo=0, hi=100, kind="airmixer", width=14), self.trends.arrow("airMixerActual"))),
+            # Lambda replaced the air-mixer row (WP2): the mixer is at 0 % in
+            # 99.5 % of running polls. It still lights the card when it misses
+            # its target and stays in the debug view.
+            self._lambda_row(s),
             label_width=7, value_width=14, bar_width=18,
         ))
         return table
+
+    def _lambda_row(self, s: TelemetrySnapshot) -> tuple[str, Text, Text]:
+        reading, bar_value = self._lambda_reading(s)
+        bar = self._metric_bar("lambdaValue", bar_value, lo=1.0, hi=4.5, kind="lambda", width=14)
+        return ("Lambda", reading, bar_with_trend(bar, self.trends.arrow("lambdaValue")))
 
     def render_thermal_system(self, s: TelemetrySnapshot) -> RenderableType:
         table = Table.grid(expand=True)
@@ -1221,6 +1287,15 @@ class FoxDashApp(App[None]):
             label_width=8, value_width=8, bar_width=22,
         ))
         return table
+
+    @staticmethod
+    def _additive_debug_text(s: TelemetrySnapshot) -> str:
+        """ECU additive estimate: remaining = reference - dosed (WP2)."""
+        vol, remain = s.fapAdditiveVol, s.fapAdditiveRemain
+        if isinstance(vol, (int, float)) and isinstance(remain, (int, float)):
+            return (f"est. remaining {remain:.0f} of {vol:.0f} mL ({fmt(s.fapAdditivePercent)}%) | "
+                    f"dosed since reset {vol - remain:.0f} mL")
+        return f"est. remaining {fmt(remain)} mL"
 
     @staticmethod
     def _power_debug_text(power: PowerStatus) -> str:
@@ -1280,7 +1355,9 @@ class FoxDashApp(App[None]):
             ("FAP", f"{fmt(s.dpfSoot, 3)}g {s.dpfStatus}{s.dpfTrendArrow} temp {fmt(s.fapTemp)}°C diff {fmt_pressure(s.dpfDiffProxy)}"),
             ("Regen", f"last {fmt(s.lastRegen_mi)} mi | interval {fmt(s.avg10Regen_mi)} mi | life {fmt(s.fapLifeLeft_mi)} mi"),
             ("Lambda", f"{fmt(s.lambdaValue, 3)}{' (fuel cut)' if isinstance(s.lambdaValue, (int, float)) and s.lambdaValue >= 7.999 else ''}"),
-            ("Additive", f"full {fmt(s.fapAdditiveVol)} mL | remain {fmt(s.fapAdditiveRemain)} mL | est {fmt(s.fapAdditivePercent)}%"),
+            ("Fuel", f"{fmt(s.fuelRate_lph, 2)} L/h | now {fmt(s.economyInstant_mpg, 0)} mpg | trip {fmt(s.economyTrip_mpg, 1)} mpg, {fmt(s.tripFuel_l, 2)} L over {fmt(s.tripDistance_mi, 1)} mi"),
+            ("Accel", f"{signed(s.relativeAccel_mps2, 2)} m/s² | session {signed(s.relativeAccelSessionMin_mps2, 1)}/{signed(s.relativeAccelSessionMax_mps2, 1)}"),
+            ("Additive", self._additive_debug_text(s)),
             ("Inj corr", f"{signed(s.inj1FlowCorr,2)} {signed(s.inj2FlowCorr,2)} {signed(s.inj3FlowCorr,2)} {signed(s.inj4FlowCorr,2)}"),
         ]
         for label, value in fields:

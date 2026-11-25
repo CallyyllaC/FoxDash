@@ -145,6 +145,14 @@ class TelemetrySnapshot:
     # Exhaust lambda from 21CB8001 offset 4 (WP2: median ratio 1.007 to
     # air/(fuel x 14.5)). 8.000 is the ECU's saturation value on fuel cut.
     lambdaValue: Optional[float] = None
+    # False while the sensor is still reporting its post-start default.
+    lambdaReady: bool = False
+    # Fuel use from injected quantity x engine speed (WP2 dashboard review).
+    fuelRate_lph: Optional[float] = None
+    economyInstant_mpg: Optional[float] = None
+    economyTrip_mpg: Optional[float] = None
+    tripFuel_l: Optional[float] = None
+    tripDistance_mi: Optional[float] = None
 
 
 DISPLAY_FIELD_NAMES = [
@@ -165,4 +173,6 @@ DISPLAY_FIELD_NAMES = [
     "ambientLuxRaw", "ambientLuxFiltered", "ambientLightSensorOk", "ambientLightState",
     # Appended (WP2) so older readers keep their column positions.
     "lambdaValue",
+    "fuelRate_lph", "economyInstant_mpg", "economyTrip_mpg", "tripFuel_l", "tripDistance_mi",
+    "lambdaReady",
 ]

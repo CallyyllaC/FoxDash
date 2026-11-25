@@ -89,7 +89,8 @@ class SnapshotLambdaTests(unittest.TestCase):
         row = build_canonical(decoded("21CB8001", "21CC8001", "21CD8001"))
         snapshot = CalibratedTelemetryEngine().process(row, source_time_s=0.0)
         self.assertAlmostEqual(snapshot.lambdaValue, 1.040, places=6)
-        self.assertEqual(DISPLAY_FIELD_NAMES[-1], "lambdaValue")
+        # Appended after the pre-WP2 columns so older readers keep positions.
+        self.assertGreater(DISPLAY_FIELD_NAMES.index("lambdaValue"), DISPLAY_FIELD_NAMES.index("ambientLightState"))
 
 
 class FlowAlertThresholdTests(unittest.TestCase):
@@ -139,6 +140,61 @@ class FuelCutGuidanceTests(unittest.TestCase):
         snapshot = TelemetrySnapshot(timestamp="", sample=0, obdConnection="live", telemetryValid=True,
                                      thermalState="normal", drivingState="engine-braking", guidanceReason="fuel_cut_overrun")
         self.assertEqual(app._feedback(snapshot), ("coasting", "good"))
+
+
+class DashboardEcuDisplayTests(unittest.TestCase):
+    """WP2 dashboard review: lambda row, economy row and warm-up handling."""
+
+    @staticmethod
+    def _snap(**kw):
+        base = dict(timestamp="", sample=0, rpm=1600.0, speed_mph=50.0, lambdaValue=1.46, lambdaReady=True, injFlow=12.0)
+        base.update(kw)
+        return TelemetrySnapshot(**base)
+
+    def test_lambda_states(self) -> None:
+        text, bar = FoxDashApp._lambda_reading(self._snap())
+        self.assertEqual((text.plain, bar), ("1.46", 1.46))
+        self.assertEqual(FoxDashApp._lambda_reading(self._snap(lambdaValue=8.0, injFlow=0.0))[0].plain, "fuel cut")
+        self.assertEqual(FoxDashApp._lambda_reading(self._snap(lambdaValue=8.0, injFlow=3.0))[0].plain, ">8.0")
+        self.assertEqual(FoxDashApp._lambda_reading(self._snap(lambdaReady=False, lambdaValue=1.04))[0].plain, "warm-up")
+        self.assertEqual(FoxDashApp._lambda_reading(self._snap(rpm=0.0))[0].plain, "--")
+        self.assertEqual(FoxDashApp._lambda_reading(self._snap(lambdaValue=None))[0].plain, "--")
+
+    def test_lambda_ready_latches_after_post_start_default(self) -> None:
+        from foxdash_lite.telemetry_engine import TelemetryRollingState, update_lambda_ready
+
+        rolling = TelemetryRollingState()
+        seq = [(800, 1.04), (800, 1.04), (820, 1.75), (1500, 1.04), (0, 1.75), (800, 1.04)]
+        ready = [update_lambda_ready({"rpm": r, "lambda": l}, rolling) for r, l in seq]
+        # default -> warm-up; first departure latches; a genuine 1.04 later stays
+        # valid; engine stop resets; next start masks the default again.
+        self.assertEqual(ready, [False, False, True, True, False, False])
+
+    def test_economy_text_states(self) -> None:
+        self.assertEqual(FoxDashApp._economy_text(self._snap(economyInstant_mpg=46.4, economyTrip_mpg=51.2)).plain, "46 mpg  trip 51 mpg")
+        self.assertEqual(FoxDashApp._economy_text(self._snap(injFlow=0.0, economyInstant_mpg=None)).plain, "fuel cut")
+        self.assertEqual(FoxDashApp._economy_text(self._snap(speed_mph=0.0, fuelRate_lph=0.84)).plain, "0.8 L/h")
+        self.assertEqual(FoxDashApp._economy_text(self._snap(economyInstant_mpg=250.0)).plain, "99+ mpg")
+        self.assertEqual(FoxDashApp._economy_text(self._snap(rpm=None)).plain, "--")
+
+    def test_fuel_rate_and_trip_average(self) -> None:
+        from foxdash_lite.telemetry_engine import TelemetryRollingState, update_fuel_economy
+
+        rolling = TelemetryRollingState()
+        # 10 mg/stroke at 2000 rpm, 4 cylinders: 0.6667 g/s = 2.874 L/h at 0.835 kg/L.
+        row = {"injFlow": 10.0, "rpm": 2000.0, "speed_mph": 100 * 0.621371}
+        out = None
+        for i in range(0, 121):
+            out = update_fuel_economy(row, rolling, float(i))
+        self.assertAlmostEqual(out["fuelRate_lph"], 2.8743, places=3)
+        l_per_100 = 2.8743 / 100.0 * 100.0
+        self.assertAlmostEqual(out["economyInstant_mpg"], 282.481 / l_per_100, places=1)
+        self.assertAlmostEqual(out["economyTrip_mpg"], out["economyInstant_mpg"], places=1)
+        self.assertAlmostEqual(out["tripDistance_mi"], 100 * 120 / 3600 * 0.621371, places=3)
+        # gaps longer than 3 s are not integrated
+        before = rolling.trip_km
+        update_fuel_economy(row, rolling, 200.0)
+        self.assertEqual(rolling.trip_km, before)
 
 
 if __name__ == "__main__":

@@ -122,6 +122,10 @@ class TelemetryRollingState:
     session_extrema: dict[str, tuple[float, float]] = None  # type: ignore[assignment]
     lugging_candidate_since_s: float | None = None
     first_valid_sample_at: str = ""
+    economy_last_s: float | None = None
+    lambda_ready: bool = False
+    trip_fuel_l: float = 0.0
+    trip_km: float = 0.0
 
     def __post_init__(self) -> None:
         if self.speed_window is None:
@@ -247,6 +251,75 @@ def update_rolling_derived(canonical: dict[str, Any], rolling: TelemetryRollingS
         "relativeAccelSessionMin_mps2": accel_min,
         "relativeAccelSessionMax_mps2": accel_max,
     }
+
+
+# Fuel economy from the ECU's injected quantity (21C98001 +14, 0.1 mg per
+# stroke, validated by lambda closure in WP2). Diesel density is inferred
+# (EN 590: 0.82-0.845 kg/L); over 1,710 recorded km this gives 5.58 L/100 km.
+DIESEL_DENSITY_KG_PER_L = 0.835
+ENGINE_CYLINDERS = 4
+UK_MPG_PER_L100KM = 282.481  # mpg (imperial) = 282.481 / (L/100 km)
+ECONOMY_MAX_GAP_S = 3.0      # longer gaps (reconnects) are not integrated
+ECONOMY_MOVING_KMH = 5.0
+
+
+def update_fuel_economy(canonical: dict[str, Any], rolling: TelemetryRollingState, now_s: float) -> dict[str, Any]:
+    """Instantaneous fuel rate/economy and the journey average.
+
+    Fuel rate = injected mg/stroke x strokes per second (rpm / 2 x 4
+    cylinders). Instantaneous economy is only defined while moving; on
+    overrun fuel cut it is reported as fuel cut (rate 0) rather than an
+    infinite mpg. The journey average integrates fuel and distance over the
+    session, skipping gaps longer than 3 s.
+    """
+    fuel_mg = parse_float(canonical.get("injFlow"))
+    rpm = parse_float(canonical.get("rpm"))
+    speed_mph = parse_float(canonical.get("speed_mph"))
+    rate_lph = None
+    if fuel_mg is not None and rpm is not None:
+        grams_per_s = max(0.0, fuel_mg) * 1e-3 * max(0.0, rpm) / 2.0 / 60.0 * ENGINE_CYLINDERS
+        rate_lph = grams_per_s * 3600.0 / (DIESEL_DENSITY_KG_PER_L * 1000.0)
+    speed_kmh = speed_mph / 0.621371 if speed_mph is not None else None
+
+    previous = rolling.economy_last_s
+    rolling.economy_last_s = now_s
+    if previous is not None and rate_lph is not None and speed_kmh is not None:
+        dt_s = now_s - previous
+        if 0.0 < dt_s <= ECONOMY_MAX_GAP_S:
+            rolling.trip_fuel_l += rate_lph * dt_s / 3600.0
+            rolling.trip_km += speed_kmh * dt_s / 3600.0
+
+    instant_mpg = None
+    if rate_lph is not None and speed_kmh is not None and speed_kmh >= ECONOMY_MOVING_KMH and rate_lph > 0.0:
+        l_per_100km = rate_lph / speed_kmh * 100.0
+        instant_mpg = UK_MPG_PER_L100KM / l_per_100km
+    trip_mpg = None
+    if rolling.trip_km >= 1.0 and rolling.trip_fuel_l > 0.0:
+        trip_mpg = UK_MPG_PER_L100KM / (rolling.trip_fuel_l / rolling.trip_km * 100.0)
+    return {
+        "fuelRate_lph": rate_lph,
+        "economyInstant_mpg": instant_mpg,
+        "economyTrip_mpg": trip_mpg,
+        "tripFuel_l": rolling.trip_fuel_l,
+        "tripDistance_mi": rolling.trip_km * 0.621371,
+    }
+
+
+# After every engine start the ECU reports a fixed lambda (1.03-1.05, raw
+# O2 signal pinned near 2026) for 34-284 s while the sensor heats; the real
+# idle lambda is 2.5x higher (WP2, 21 cold starts). Lambda is published as
+# ready once it first leaves this band and stays ready until the engine stops.
+LAMBDA_WARMUP_BAND = (1.030, 1.050)
+
+
+def update_lambda_ready(canonical: dict[str, Any], rolling: TelemetryRollingState) -> bool:
+    rpm = parse_float(canonical.get("rpm"))
+    lam = parse_float(canonical.get("lambda"))
+    if rpm is None or rpm < 300.0:
+        rolling.lambda_ready = False
+    elif not rolling.lambda_ready and lam is not None and not (LAMBDA_WARMUP_BAND[0] <= lam <= LAMBDA_WARMUP_BAND[1]):
+        rolling.lambda_ready = True
+    return rolling.lambda_ready
 
 
 def derive_relative_accel_state(accel_mps2: Any) -> str:
@@ -520,6 +593,7 @@ def derive_dpf_state(canonical: dict[str, Any], rolling: TelemetryRollingState) 
 
 def build_proxy_values(canonical: dict[str, Any], rolling: TelemetryRollingState, now_s: float) -> dict[str, Any]:
     derived = update_rolling_derived(canonical, rolling, now_s)
+    economy = update_fuel_economy(canonical, rolling, now_s)
 
     pedal = parse_float(canonical.get("accelPedal"))
     # Canonical rows name the mirrors driverDemandMirrorC9/CA (psa_protocol
@@ -669,6 +743,8 @@ def build_proxy_values(canonical: dict[str, Any], rolling: TelemetryRollingState
         "inj3FlowCorr": canonical.get("inj3FlowCorr"),
         "inj4FlowCorr": canonical.get("inj4FlowCorr"),
         "lambdaValue": parse_float(canonical.get("lambda")),
+        "lambdaReady": update_lambda_ready(canonical, rolling),
+        **economy,
     }
     out["drivingState"] = derive_driving_state(out, rolling, now_s)
     out["driveStateConfidence"] = derive_drive_state_confidence(out)
