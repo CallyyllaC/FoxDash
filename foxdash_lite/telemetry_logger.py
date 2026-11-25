@@ -6,6 +6,7 @@ import datetime as dt
 import json
 import os
 import threading
+import time
 from dataclasses import asdict, fields
 from pathlib import Path
 from typing import Any
@@ -77,6 +78,7 @@ class TelemetryLogger:
         self._unknown_pending: list[dict[str, Any]] = []
         self._unknown_header_set: set[str] = set()
         self._unknown_overflow_noted = False
+        self._unknown_pending_since: float | None = None
 
     def start(self, *, source_name: str, session_id: str = "", boot_id: str = "", session_started_at: str = "") -> None:
         self.log_dir.mkdir(parents=True, exist_ok=True)
@@ -161,9 +163,13 @@ class TelemetryLogger:
         # Block-buffered: rows reach the OS once per logged event (one poll,
         # one snapshot), not once per row. See _write/_batch.
         handle = open(self.paths[key], "w", newline="", encoding="utf-8")
-        writer = CompactDictWriter(handle, fieldnames=fields, extrasaction="ignore")
-        writer.writeheader()
-        handle.flush()
+        try:
+            writer = CompactDictWriter(handle, fieldnames=fields, extrasaction="ignore")
+            writer.writeheader()
+            handle.flush()
+        except BaseException:
+            handle.close()
+            raise
         self._handles[key] = handle
         self._writers[key] = writer
         self._counts[key] = 0
@@ -293,38 +299,57 @@ class TelemetryLogger:
 
     # Rows buffered while waiting for a poll in which every polled command
     # answered, so the header covers every command rather than whichever
-    # answered first. Bounded: after this many rows the union seen so far wins.
+    # answered first. Bounded in rows and in time (the buffer exists only in
+    # RAM until the file opens): after either limit the union seen so far wins.
     UNKNOWN_HEADER_MAX_PENDING = 200
+    UNKNOWN_HEADER_MAX_WAIT_S = 30.0
+
+    @staticmethod
+    def _union_header(rows: list[dict[str, Any]]) -> list[str]:
+        names = {name for row in rows for name in row} - {"timestamp", "sample"}
+        return ["timestamp", "sample", *sorted(names)]
 
     def _log_unknown_row(self, result: PsaPollResult, row: dict[str, Any]) -> None:
-        if self._closed:
-            return
-        if self._unknown_header is None:
+        # One locked block decides and opens the stream, so a concurrent
+        # close() can never open the file twice or strand buffered rows.
+        with self._lock:
+            if self._closed:
+                return
+            if self._unknown_header is not None:
+                self._write_unknown(row)
+                return
             polled = {event.command for event in result.raw_events if event.phase == "poll"}
             complete = bool(polled) and polled.issubset(result.bodies_by_command)
+            now = time.monotonic()
+            if self._unknown_pending_since is None:
+                self._unknown_pending_since = now
             self._unknown_pending.append(row)
-            if not complete and len(self._unknown_pending) < self.UNKNOWN_HEADER_MAX_PENDING:
+            waited = now - self._unknown_pending_since
+            if (not complete and len(self._unknown_pending) < self.UNKNOWN_HEADER_MAX_PENDING
+                    and waited < self.UNKNOWN_HEADER_MAX_WAIT_S):
                 return
-            header: list[str] = []
-            seen: set[str] = set()
-            for pending in ([row] if complete else self._unknown_pending):
-                for name in pending:
-                    if name not in seen:
-                        seen.add(name)
-                        header.append(name)
-            if not complete:
-                header = ["timestamp", "sample", *sorted(name for name in header if name not in {"timestamp", "sample"})]
-            with self._lock:
-                if self._closed:
-                    return
-                self._unknown_header = header
-                self._unknown_header_set = set(header)
-                self._open_csv("unknown", header)
-            pending, self._unknown_pending = self._unknown_pending, []
-            for item in pending:
-                self._write_unknown(item)
-            return
-        self._write_unknown(row)
+            header = list(row) if complete else self._union_header(self._unknown_pending)
+            self._open_unknown_locked(header)
+
+    def _open_unknown_locked(self, header: list[str]) -> bool:
+        """Open the unknown stream and drain the buffer. Caller holds the lock.
+
+        A failed open (e.g. a full SD card) is recorded, keeps the newest
+        buffered rows and is retried on the next poll, like the other streams.
+        """
+        try:
+            self._open_csv("unknown", header)
+        except (OSError, ValueError) as exc:
+            self._record_write_error("unknown", exc)
+            del self._unknown_pending[:-self.UNKNOWN_HEADER_MAX_PENDING]
+            return False
+        self._unknown_header = header
+        self._unknown_header_set = set(header)
+        pending, self._unknown_pending = self._unknown_pending, []
+        self._unknown_pending_since = None
+        for item in pending:
+            self._write_unknown(item)
+        return True
 
     def _write_unknown(self, row: dict[str, Any]) -> None:
         if not self._unknown_overflow_noted:
@@ -344,19 +369,12 @@ class TelemetryLogger:
 
     def _flush_unknown_pending(self) -> None:
         """Short journey that never saw a complete poll: keep what it has."""
-        if self._unknown_header is not None or not self._unknown_pending:
-            return
-        names = {name for row in self._unknown_pending for name in row} - {"timestamp", "sample"}
-        header = ["timestamp", "sample", *sorted(names)]
         with self._lock:
-            if self._closed or "raw" not in self._writers:
+            if self._closed or self._unknown_header is not None or not self._unknown_pending:
                 return
-            self._unknown_header = header
-            self._unknown_header_set = set(header)
-            self._open_csv("unknown", header)
-        pending, self._unknown_pending = self._unknown_pending, []
-        for row in pending:
-            self._write("unknown", row)
+            if "raw" not in self._writers:
+                return
+            self._open_unknown_locked(self._union_header(self._unknown_pending))
 
     def close(self) -> None:
         try:

@@ -164,5 +164,74 @@ class LoggerBatchingTests(unittest.TestCase):
             logger.close()
 
 
+class UnknownStreamRobustnessTests(unittest.TestCase):
+    """Code review of R3: failed opens retry, the buffer is time-bounded,
+    and close() cannot open the stream a second time."""
+
+    def _logger(self, tmp):
+        logger = TelemetryLogger(tmp)
+        logger.start(source_name="test", session_id="S00000001-20260101_000000-aaaaaa")
+        logger._cleanup_thread.join()
+        return logger
+
+    def test_failed_first_open_is_retried_and_keeps_rows(self) -> None:
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            logger = self._logger(tmp)
+            original = logger._open_csv
+            calls = {"n": 0}
+
+            def flaky(key, fields):
+                if key == "unknown" and calls["n"] == 0:
+                    calls["n"] += 1
+                    raise OSError(errno.ENOSPC, "No space left on device")
+                return original(key, fields)
+
+            with mock.patch.object(logger, "_open_csv", side_effect=flaky):
+                logger.log_poll_result(_poll(1, BODIES))  # must not raise
+                logger.log_poll_result(_poll(2, BODIES))
+            self.assertEqual(logger.write_errors.get("unknown"), 1)
+            logger.close()
+            with open(logger.paths["unknown"], encoding="utf-8") as handle:
+                self.assertEqual([row["sample"] for row in csv.DictReader(handle)], ["1", "2"])
+            with open(logger.paths["changes"], encoding="utf-8") as handle:
+                self.assertIn("1", {row["sample"] for row in csv.DictReader(handle)})
+
+    def test_incomplete_polls_are_written_after_the_time_cap(self) -> None:
+        from unittest import mock
+        import foxdash_lite.telemetry_logger as logger_module
+
+        partial = {key: value for key, value in BODIES.items() if key != "21CD8001"}
+        with tempfile.TemporaryDirectory() as tmp:
+            logger = self._logger(tmp)
+            clock = {"now": 100.0}
+            with mock.patch.object(logger_module.time, "monotonic", lambda: clock["now"]):
+                logger.log_poll_result(_poll(1, partial))
+                self.assertIsNone(logger._unknown_header)
+                clock["now"] += TelemetryLogger.UNKNOWN_HEADER_MAX_WAIT_S
+                logger.log_poll_result(_poll(2, partial))
+            self.assertIsNotNone(logger._unknown_header)
+            with open(logger.paths["unknown"], encoding="utf-8") as handle:
+                self.assertEqual(len(list(csv.DictReader(handle))), 2)
+            logger.close()
+
+    def test_close_flush_then_late_row_opens_once(self) -> None:
+        from unittest import mock
+
+        partial = {key: value for key, value in BODIES.items() if key != "21CD8001"}
+        with tempfile.TemporaryDirectory() as tmp:
+            logger = self._logger(tmp)
+            logger.log_poll_result(_poll(1, partial))
+            with mock.patch.object(logger, "_open_csv", wraps=logger._open_csv) as opened:
+                logger._flush_unknown_pending()            # close() path
+                logger.log_poll_result(_poll(2, BODIES))    # reader still running
+                unknown_opens = [c for c in opened.call_args_list if c.args[0] == "unknown"]
+            self.assertEqual(len(unknown_opens), 1)
+            logger.close()
+            with open(logger.paths["unknown"], encoding="utf-8") as handle:
+                self.assertEqual([row["sample"] for row in csv.DictReader(handle)], ["1", "2"])
+
+
 if __name__ == "__main__":
     unittest.main()
