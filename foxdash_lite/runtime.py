@@ -228,6 +228,7 @@ class FoxDashRuntime:
             poll_health=frame.poll_health,
             poll_ok=frame.poll_ok,
             last_update_age_s=0.0,
+            source_time_s=frame.source_time_s,
         )
         self._publish(snapshot, source_name=frame.source_name)
 

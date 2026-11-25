@@ -14,8 +14,8 @@ from pathlib import Path
 from .log_archive import ArchiveTextReader
 from .log_format import CompactDictWriter, expand_compact_row
 from .telemetry import DISPLAY_FIELD_NAMES, TelemetrySnapshot
+from .telemetry_calibration import CalibratedTelemetryEngine
 from .telemetry_engine import (
-    TelemetryEngine,
     TelemetryRollingState,
     canonical_from_decoded_row,
     canonical_from_ui_display_row,
@@ -45,7 +45,9 @@ def detect_csv_kind(path: str | Path) -> str:
 
 def load_snapshots_from_csv(path: str | Path, *, max_rows: int | None = None) -> list[TelemetrySnapshot]:
     kind = detect_csv_kind(path)
-    engine = TelemetryEngine()
+    # The same calibrated scoring the live dashboard publishes; the pass-1
+    # base engine's scores are intermediate values, not what drivers see.
+    engine = CalibratedTelemetryEngine()
     snapshots: list[TelemetrySnapshot] = []
     member_prefix = "psa_decoded_core_" if kind == "decoded_core" else "psa_ui_display_values_"
     with ArchiveTextReader(path, member_prefix=member_prefix) as f:

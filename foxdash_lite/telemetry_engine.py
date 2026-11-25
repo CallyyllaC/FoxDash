@@ -522,8 +522,10 @@ def build_proxy_values(canonical: dict[str, Any], rolling: TelemetryRollingState
     derived = update_rolling_derived(canonical, rolling, now_s)
 
     pedal = parse_float(canonical.get("accelPedal"))
-    driver_c9 = parse_float(canonical.get("DriverDemandMirror_C9"))
-    driver_ca = parse_float(canonical.get("DriverDemandMirror_CA"))
+    # Canonical rows name the mirrors driverDemandMirrorC9/CA (psa_protocol
+    # CANONICAL_FIELDS); the decoder field names never appear here.
+    driver_c9 = parse_float(canonical.get("driverDemandMirrorC9"))
+    driver_ca = parse_float(canonical.get("driverDemandMirrorCA"))
     pedal_proxy = pedal if pedal is not None else (driver_c9 if driver_c9 is not None else driver_ca)
 
     turbo = parse_float(canonical.get("turboMeasured"))
