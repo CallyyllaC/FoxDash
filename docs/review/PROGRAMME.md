@@ -54,13 +54,17 @@ Deferred (with justification).
 
 | Area | Status | Notes |
 |---|---|---|
-| 2.2 Independent discovery | Pending | |
-| 2.3 Protocol / decoding review | Pending | |
-| 2.4 Automotive telemetry | Pending | |
-| 2.6 Parameter catalogue | Pending | |
-| 2.7 Automotive logic review | Pending | |
-| 2.8 Decoding corrections + tests | Pending | |
-| 2.9 HTML ECU report | Pending | |
+| 2.2 Independent discovery | Validated | `tools/ecu/build_corpus.py`, `byte_survey.py`; corpus of 127,599 polls |
+| 2.3 Protocol / decoding review | Validated | No offset/width/scale errors in 92 fields; lambda identified; see `wp2-ecu-findings.md` |
+| 2.4 Automotive telemetry | Validated | Distance, gear, lambda, regen, additive, DPF, temperatures, status bits |
+| 2.5 External research | Validated | Forum sources on additive estimation (see findings §4) |
+| 2.6 Parameter catalogue | Validated | `ecu-parameter-catalogue.md` |
+| 2.7 Automotive logic review | Validated | Flow alert corrected; others justified; D4/O-1 owner decisions |
+| 2.8 Decoding corrections + tests | Validated | `d8936a9`, `959ba4a`; `tests/test_ecu_wp2.py` (real responses) |
+| 2.9 HTML ECU report | Validated | `wp2-ecu-report.html` (published privately: https://claude.ai/artifact/7s7aJxA8CVuPcRRAm1hkVe) |
+| Independent review of interpretations | Validated | 2 refuted, 3 weakened, all corrected (`959ba4a`); findings §8 |
+| Final code review of the change set | In progress | Fresh-context reviewer on `git diff bdae72c..HEAD -- foxdash_lite tests` |
+| Hardware / external validation | Blocked (hardware) | Catalogue V1–V6, `deployment-plan.md` |
 
 ## Commits made by this programme
 
@@ -76,7 +80,12 @@ Deferred (with justification).
 | `16dc6c1` | 1 | tools: perf_counter timings in bench_ui |
 | `8933bd0` | 1 | perf P3: alert-card restyling and texture strips |
 | `eebd8f8` | 1 | perf P4: archiving CPU |
-| (next) | 1 | tools: bench LED cache; docs: WP1 review |
+| `9f54d61`, `6fef0c9` | 1 | tools: bench LED cache; docs: WP1 findings, ledger, hardware plan |
+| `e550b21` | 1 | docs: WP1 HTML report |
+| `d8936a9` | 2 | feat(ecu): evidence-backed decoding corrections |
+| `359b04a` | 2 | tools(ecu): corpus, survey and evidence analysis |
+| `959ba4a` | 2 | fix(ecu): apply the independent review of the interpretations |
+| `adf2506` | 2 | docs(ecu): findings, catalogue, report, deployment plan |
 
 ## Reproducing the WP1 evidence
 
@@ -88,7 +97,18 @@ python tools/bench/bench_ui.py <psa_raw_blocks_*.csv> --polls 300 [--mode hash -
 
 Baseline comparisons run the same bench scripts against `git archive bdae72c`.
 
+## Reproducing the WP2 evidence
+
+```
+python tools/ecu/build_corpus.py CORPUS_DIR backup/FoxDash_Runtime_Refactor/CarOBD/logs backup/CarOBD/logs
+python tools/ecu/byte_survey.py CORPUS_DIR survey.json
+python tools/ecu/analyse.py CORPUS_DIR docs/review/data/ecu_evidence.json
+```
+
+(needs numpy; `build_corpus.py` reads the captures read-only.)
+
 ## Next action
 
-WP1 complete. Start WP2 with the
-independent raw-byte inventory (`tools/ecu/`).
+Both work packages are complete; see `SUMMARY.md`. Remaining: owner
+decisions D1–D4 / O-1, then deployment and hardware validation per
+`deployment-plan.md`. Nothing has been deployed or pushed.

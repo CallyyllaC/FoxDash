@@ -40,7 +40,7 @@ Status: Implemented & validated · Deferred (justified) · Rejected · Owner dec
 | D2 | app | Pulsing colours (OBD heartbeat, alert borders) cost ~35 % of UI-thread time. | — | Owner decision | — |
 | D3 | app | Bar easing at 10 Hz costs ~25 % of UI-thread time. | — | Owner decision | — |
 | O1 | system | The recorded poll cycle is 0.74–0.79 s (≈1.3 Hz) against a 250 ms configured interval. About 0.3 s per cycle is spent outside the bus. | Observation | Hardware check | — |
-| O2 | app thresholds | The flow-card alert (air-mass error > 20) is active 58 % of a recorded drive. | Observation | → WP2 | — |
+| O2 | app thresholds | The flow-card alert (air-mass error > 20) is active 58 % of a recorded drive. | Observation | Resolved in WP2 | `959ba4a` |
 
 The following were reviewed with no defects found: `state_store`,
 `session_identity`, `power_manager` (state machine, GPIO error handling,
