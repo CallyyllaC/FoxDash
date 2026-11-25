@@ -12,6 +12,8 @@ from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.color import Color
 from textual.containers import Horizontal
+from textual.strip import Strip
+from textual.visual import Visual
 from textual.widget import Widget
 from textual.widgets import Static
 
@@ -119,6 +121,8 @@ class DitherCard(Widget):
         self._content_key: Any = object()
         self._texture_colour = texture_colour
         self._texture_cache: tuple[tuple[int, int, str], Text] | None = None
+        self._strip_cache_key: Any = None
+        self._strip_cache: list[Strip] = []
 
     def compose(self) -> ComposeResult:
         yield Static(self._content, classes="card-content")
@@ -144,6 +148,27 @@ class DitherCard(Widget):
         if colour != self._texture_colour:
             self._texture_colour = colour
             self.refresh()
+
+    def render_line(self, y: int) -> Strip:
+        """Serve the static texture from rendered lines cached per look.
+
+        Textual's default path re-converts ``render()`` into strips after
+        every refresh, and alert cards refresh on every pulse tick only to
+        recolour their border. The texture's strips depend solely on the
+        size, the texture colour and the widget's visual style, so they are
+        converted once per change of those (the same conversion Textual's
+        ``Widget._render_content`` performs).
+        """
+        width, height = self.size
+        visual_style = self.visual_style
+        key = (width, height, self._texture_colour, visual_style)
+        if key != self._strip_cache_key:
+            self._strip_cache = Visual.to_strips(self, self._render(), width, height, visual_style)
+            self._strip_cache_key = key
+        try:
+            return self._strip_cache[y]
+        except IndexError:
+            return Strip.blank(width, visual_style.rich_style)
 
     def render(self) -> RenderableType:
         width = max(1, self.content_size.width)
@@ -279,6 +304,10 @@ class FoxDashApp(App[None]):
         self._card_style_keys: dict[str, tuple[str, str, str, str, bool]] = {}
         self._dpf_style_key: tuple[str, str] | None = None
         self._border_titles: dict[str, str] = {}
+        # Palette colours depend only on the brightness factor; recomputing
+        # ~24 hex blends per 10 Hz tick bought nothing between changes.
+        self._palette_cache: dict[tuple[str, str], str] = {}
+        self._palette_cache_brightness: float | None = None
         self._ui_brightness = self._clamp_brightness(ui_brightness)
         self._ambient_palette = (
             AmbientPaletteController(initial_percent=self._ui_brightness)
@@ -378,8 +407,15 @@ class FoxDashApp(App[None]):
 
     def _palette_mix(self, dark: str, bright: str) -> str:
         # 1% is the dimmest approved night endpoint, 100% is full day.
-        amount = (self._ui_brightness - 1.0) / 99.0
-        return self._lerp_hex(dark, bright, amount)
+        if self._palette_cache_brightness != self._ui_brightness:
+            self._palette_cache.clear()
+            self._palette_cache_brightness = self._ui_brightness
+        key = (dark, bright)
+        colour = self._palette_cache.get(key)
+        if colour is None:
+            amount = (self._ui_brightness - 1.0) / 99.0
+            colour = self._palette_cache[key] = self._lerp_hex(dark, bright, amount)
+        return colour
 
     def _palette_colour(self, card: str, part: str) -> str:
         dark, bright = self._PALETTE[card][part]
@@ -440,15 +476,22 @@ class FoxDashApp(App[None]):
             title = self._palette_colour(card_name, "title")
             texture = self._palette_colour(card_name, "texture")
         style_key = (border, background, title, texture, alert)
-        if self._card_style_keys.get(card_name) == style_key:
+        previous = self._card_style_keys.get(card_name)
+        if previous == style_key:
             return
         self._card_style_keys[card_name] = style_key
-        card.styles.border = ("round", Color.parse(border))
-        card.styles.background = Color.parse(background)
-        card.styles.border_title_color = Color.parse(title)
-        card.styles.border_title_background = Color.parse(background)
+        # Every style assignment refreshes the card, so only touch what
+        # changed: an alert pulse recolours the border and title alone.
+        if previous is None or previous[0] != border:
+            card.styles.border = ("round", Color.parse(border))
+        if previous is None or previous[1] != background:
+            card.styles.background = Color.parse(background)
+            card.styles.border_title_background = Color.parse(background)
+        if previous is None or previous[2] != title:
+            card.styles.border_title_color = Color.parse(title)
         card.set_texture_colour(texture)
-        card.set_class(alert, "card-alert")
+        if previous is None or previous[4] != alert:
+            card.set_class(alert, "card-alert")
 
     def _apply_card_alert_styles(self, s: TelemetrySnapshot | None) -> None:
         """Apply family palette plus a slow breathing red edge for real alerts."""
@@ -735,11 +778,14 @@ class FoxDashApp(App[None]):
         # red end of its own thermal scale gets the same quiet breathing edge.
         if isinstance(visual, (int, float)) and visual >= 500:
             border_colour = self._pulse_colour("#852026", "#ff645b", period=2.2)
-        if self._dpf_style_key == (border_colour, background_colour):
+        previous = self._dpf_style_key
+        if previous == (border_colour, background_colour):
             return
         self._dpf_style_key = (border_colour, background_colour)
-        widget.styles.border = ("round", Color.parse(border_colour))
-        widget.styles.background = Color.parse(background_colour)
+        if previous is None or previous[0] != border_colour:
+            widget.styles.border = ("round", Color.parse(border_colour))
+        if previous is None or previous[1] != background_colour:
+            widget.styles.background = Color.parse(background_colour)
 
     def _update_score_border_titles(self, s: TelemetrySnapshot) -> None:
         """Put the live Efficiency/Mood verdicts into their card borders."""
