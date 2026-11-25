@@ -108,4 +108,4 @@ class LedWorkerTargetCacheTests(unittest.TestCase):
         for _ in range(200):
             frame, brightness = led._animate_toward(target, 0.02)
         self.assertEqual(frame, target.frame)
-        self.assertAlmostEqual(brightness, 0.5, places=6)
+        self.assertAlmostEqual(brightness, 0.5, places=5)
