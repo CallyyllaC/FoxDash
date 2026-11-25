@@ -197,5 +197,33 @@ class DashboardEcuDisplayTests(unittest.TestCase):
         self.assertEqual(rolling.trip_km, before)
 
 
+class ImmediateDeviationFeedbackTests(unittest.TestCase):
+    """D4 (owner decision): deviation feedback is immediate, never persisted."""
+
+    def test_boost_rail_and_air_deviations_light_their_card_on_the_same_tick(self) -> None:
+        app = FoxDashApp(state_store=__import__("foxdash_lite.state_store", fromlist=["x"]).DashboardStateStore())
+        seen = {}
+        app._set_card_style = lambda name, alert: seen.__setitem__(name, alert)  # type: ignore[method-assign]
+        lag = TelemetrySnapshot(timestamp="", sample=1, boostErrorProxy=-886.0, railErrorProxy=0.0,
+                                airFlowError=-248.0, airFlowSetting=805.0, injFlow=32.3)
+        app._apply_card_alert_styles(lag)
+        self.assertTrue(seen["pressure_card"])
+        self.assertTrue(seen["flow_card"])
+        recovered = TelemetrySnapshot(timestamp="", sample=2, boostErrorProxy=40.0, railErrorProxy=0.0,
+                                      airFlowError=6.0, airFlowSetting=297.0, injFlow=10.1)
+        app._apply_card_alert_styles(recovered)
+        self.assertFalse(seen["pressure_card"])
+        self.assertFalse(seen["flow_card"])
+        rail = TelemetrySnapshot(timestamp="", sample=3, railErrorProxy=-170.0)
+        app._apply_card_alert_styles(rail)
+        self.assertTrue(seen["pressure_card"])
+
+    def test_delta_text_colour_is_immediate(self) -> None:
+        from foxdash_lite.formatting import RED, metric_state_style
+
+        self.assertEqual(metric_state_style("boost_delta", -300.0), RED)
+        self.assertEqual(metric_state_style("air_delta", -30.0), RED)
+
+
 if __name__ == "__main__":
     unittest.main()
