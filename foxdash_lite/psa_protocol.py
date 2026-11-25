@@ -325,9 +325,10 @@ CANONICAL_FIELDS = [
 ]
 
 # Header bytes 0-2 (RPM, speed) are sampled again by every engine block. The
-# recorded copies agree exactly in 70-89 % of polls and otherwise differ only
-# by the ~100 ms between requests, so a missing 21CC8001 answer can fall back
-# to the nearest other block (WP2, ecu-parameter-catalogue.md HDR).
+# recorded speed copies agree exactly in 71-88 % of polls and RPM copies by a
+# median 3-5 rpm, the difference being the ~100 ms between requests, so a
+# missing 21CC8001 answer can fall back to the nearest other block (WP2,
+# ecu-parameter-catalogue.md HDR).
 HEADER_FALLBACK_ORDER = ("21CD8001", "21CB8001", "21CA8001", "21C98001")
 
 
