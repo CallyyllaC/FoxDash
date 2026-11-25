@@ -54,6 +54,14 @@ class ObdReaderConfig:
     poll_interval_ms: int = 250
     active_profiles: tuple[str, ...] = ("engine",)
     profile_setup_mode: str = "once_per_session"
+    # The adapter can stay open while the ECU stops answering (bus asleep,
+    # ECU restarted after a stall, adapter wedged after CAN errors). Without
+    # a serial exception the setup sequence was never repeated, so a lost
+    # diagnostic session could leave the dashboard dark until FoxDash
+    # restarted. After this many consecutive polls in which no command
+    # answered (~15-25 s at the recorded 0.5-0.8 s poll cycle) the adapter
+    # is closed and the normal reconnect + setup path runs again.
+    silent_polls_before_reinit: int = 30
 
 
 COMMON_SETUP = (
@@ -152,8 +160,10 @@ class PsaObdReader:
         on_error: Callable[[str], None],
     ) -> None:
         attempt = 0
+        silent_polls = 0
         while not stop_requested():
             if self._elm is None:
+                silent_polls = 0
                 self._connect_once(on_connection_attempt, on_error, attempt)
                 attempt += 1
                 if self._elm is None:
@@ -173,6 +183,13 @@ class PsaObdReader:
                 started = time.perf_counter()
                 result = self._poll_once()
                 on_poll(result)
+                silent_polls = silent_polls + 1 if result.poll_ok_count == 0 else 0
+                limit = self.config.silent_polls_before_reinit
+                if limit > 0 and silent_polls >= limit:
+                    on_error(f"ECU silent for {silent_polls} polls; re-initialising adapter")
+                    self.stop()
+                    time.sleep(self.config.connect_retry_delay_seconds)
+                    continue
                 sleep_s = max(0.0, self.config.poll_interval_ms / 1000.0 - (time.perf_counter() - started))
                 if sleep_s:
                     time.sleep(sleep_s)
