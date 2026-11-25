@@ -77,6 +77,8 @@ class FoxDashRuntime:
             use_ambient_brightness=config.enable_ambient_brightness,
         )
         self._last_publish_monotonic = time.monotonic()
+        self._last_log_failure = ""
+        self._last_log_failure_at = 0.0
 
     @staticmethod
     def _boot_id() -> str:
@@ -161,31 +163,58 @@ class FoxDashRuntime:
             self._on_source_frame(frame)
 
     def _on_connection_attempt(self, event: ConnectionAttemptEvent) -> None:
-        self.logger.log_connection_attempt(event)
+        self._log_safely("connection log", self.logger.log_connection_attempt, event)
         if not event.ok:
             self._publish_status(f"{event.stage}: {event.error or event.port_diagnostics}", connection="reconnecting")
 
     def _on_reader_error(self, message: str) -> None:
-        self.logger.note(message)
+        self._log_safely("session note", self.logger.note, message)
         self._publish_status(message, connection="reconnecting")
 
+    def _log_safely(self, label: str, action, *args) -> None:
+        """Run one logging call without letting it disturb the data path.
+
+        The reader treats any exception raised from its ``on_poll`` callback as
+        a serial fault and re-initialises the adapter, and the I²C worker
+        treats one as a sensor fault. A full SD card or a logging bug must
+        cost the session record only, never the live dashboard.
+        """
+        try:
+            action(*args)
+        except Exception as exc:
+            signature = f"{label}: {type(exc).__name__}: {exc}"
+            now = time.monotonic()
+            if signature != self._last_log_failure or now - self._last_log_failure_at >= 60.0:
+                self._last_log_failure = signature
+                self._last_log_failure_at = now
+                try:
+                    self.logger.note(f"Logging failed (telemetry continues): {signature}")
+                except Exception:
+                    pass
+
     def _on_live_poll(self, result: PsaPollResult) -> None:
-        self.logger.log_poll_result(result)
+        self._log_safely("poll log", self.logger.log_poll_result, result)
         # Setup-only result belongs in raw log but has no values to publish.
         if not result.canonical:
             return
-        snapshot = self.engine.process(
-            result.canonical,
-            timestamp=result.timestamp,
-            sample=result.sample,
-            obd_connection="live",
-            adapter_state=f"USB/{result.port}",
-            ecu_session_state="engine/SID807",
-            protocol=result.protocol,
-            poll_health=result.poll_health,
-            poll_ok=result.poll_ok,
-            last_update_age_s=0.0,
-        )
+        try:
+            snapshot = self.engine.process(
+                result.canonical,
+                timestamp=result.timestamp,
+                sample=result.sample,
+                obd_connection="live",
+                adapter_state=f"USB/{result.port}",
+                ecu_session_state="engine/SID807",
+                protocol=result.protocol,
+                poll_health=result.poll_health,
+                poll_ok=result.poll_ok,
+                last_update_age_s=0.0,
+            )
+        except Exception as exc:
+            # A scoring defect is not an adapter fault: keep the ECU session.
+            self._log_safely("engine note", self.logger.note, f"Telemetry engine error: {type(exc).__name__}: {exc}")
+            self._publish_status(f"telemetry error: {type(exc).__name__}", connection="error")
+            return
         self._publish(snapshot, source_name="live")
 
     def _on_source_frame(self, frame: SourceFrame) -> None:
@@ -205,7 +234,7 @@ class FoxDashRuntime:
     def _publish_environment(self, environment: EnvironmentSnapshot) -> None:
         """Publish and record the independent low-rate sensor stream."""
         self.store.publish_environment(environment)
-        self.logger.log_environment(environment)
+        self._log_safely("ambient log", self.logger.log_environment, environment)
 
     def _publish(self, snapshot: TelemetrySnapshot, *, source_name: str) -> None:
         # Correlate each normal UI/OBD row with the newest ambient state.  The
@@ -220,7 +249,7 @@ class FoxDashRuntime:
         )
         self._last_publish_monotonic = time.monotonic()
         self.store.publish_telemetry(snapshot, source_name=source_name)
-        self.logger.log_snapshot(snapshot)
+        self._log_safely("ui log", self.logger.log_snapshot, snapshot)
 
     def _publish_status(self, detail: str, *, connection: str) -> None:
         previous = self.store.latest().telemetry

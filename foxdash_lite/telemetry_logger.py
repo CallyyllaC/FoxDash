@@ -60,6 +60,11 @@ class TelemetryLogger:
         self.cleanup_summary = CleanupSummary()
         self._session_id = ""
         self._cleanup_thread: threading.Thread | None = None
+        self.write_errors: dict[str, int] = {}
+        self._closed = False
+        self._unknown_pending: list[dict[str, Any]] = []
+        self._unknown_header_set: set[str] = set()
+        self._unknown_overflow_noted = False
 
     def start(self, *, source_name: str, session_id: str = "", boot_id: str = "", session_started_at: str = "") -> None:
         self.log_dir.mkdir(parents=True, exist_ok=True)
@@ -153,21 +158,39 @@ class TelemetryLogger:
         # keeps their session records intact rather than relying on luck and
         # CPython implementation trivia.
         with self._lock:
-            self._writers[key].writerow(row)
-            self._counts[key] += 1
+            writer = self._writers.get(key)
+            if writer is None:
+                # Closed (shutdown raced a worker) or never opened.
+                return
             handle = self._handles[key]
-            handle.flush()
-            if self._counts[key] % self.fsync_every_rows == 0:
-                try:
-                    os.fsync(handle.fileno())
-                except OSError:
-                    pass
+            try:
+                writer.writerow(row)
+                self._counts[key] += 1
+                handle.flush()
+                if self._counts[key] % self.fsync_every_rows == 0:
+                    try:
+                        os.fsync(handle.fileno())
+                    except OSError:
+                        pass
+            except (OSError, ValueError) as exc:
+                # One failing stream (e.g. a full SD card) must not stop the
+                # other streams of the same poll from being attempted.
+                self._record_write_error(key, exc)
+
+    def _record_write_error(self, key: str, exc: BaseException) -> None:
+        count = self.write_errors.get(key, 0) + 1
+        self.write_errors[key] = count
+        if count == 1:
+            self.note(f"Log stream {key} write failed (further failures counted, not repeated): {type(exc).__name__}: {exc}")
 
     def note(self, message: str) -> None:
         with self._lock:
             handle = self._handles.get("text")
             if handle is not None and not handle.closed:
-                handle.write(message.rstrip() + "\n")
+                try:
+                    handle.write(message.rstrip() + "\n")
+                except (OSError, ValueError):
+                    pass
 
     def log_connection_attempt(self, event: ConnectionAttemptEvent) -> None:
         if "connection" not in self._writers:
@@ -188,10 +211,7 @@ class TelemetryLogger:
         for command, body in result.bodies_by_command.items():
             self._tracker.update_body(command, body)
         unknown_row = {"timestamp": result.timestamp, "sample": result.sample, **self._tracker.unknown_row(result.bodies_by_command)}
-        if "unknown" not in self._writers:
-            self._unknown_header = list(unknown_row.keys())
-            self._open_csv("unknown", self._unknown_header)
-        self._write("unknown", unknown_row)
+        self._log_unknown_row(result, unknown_row)
 
         for command, decoded in result.decoded_by_command.items():
             for field_name, item in decoded.items():
@@ -214,6 +234,49 @@ class TelemetryLogger:
                     })
                 self._last_values[key] = new_value
 
+    # Rows buffered while waiting for a poll in which every polled command
+    # answered, so the header covers every command rather than whichever
+    # answered first. Bounded: after this many rows the union seen so far wins.
+    UNKNOWN_HEADER_MAX_PENDING = 200
+
+    def _log_unknown_row(self, result: PsaPollResult, row: dict[str, Any]) -> None:
+        if self._closed:
+            return
+        if self._unknown_header is None:
+            polled = {event.command for event in result.raw_events if event.phase == "poll"}
+            complete = bool(polled) and polled.issubset(result.bodies_by_command)
+            self._unknown_pending.append(row)
+            if not complete and len(self._unknown_pending) < self.UNKNOWN_HEADER_MAX_PENDING:
+                return
+            header: list[str] = []
+            seen: set[str] = set()
+            for pending in ([row] if complete else self._unknown_pending):
+                for name in pending:
+                    if name not in seen:
+                        seen.add(name)
+                        header.append(name)
+            if not complete:
+                header = ["timestamp", "sample", *sorted(name for name in header if name not in {"timestamp", "sample"})]
+            with self._lock:
+                if self._closed:
+                    return
+                self._unknown_header = header
+                self._unknown_header_set = set(header)
+                self._open_csv("unknown", header)
+            pending, self._unknown_pending = self._unknown_pending, []
+            for item in pending:
+                self._write_unknown(item)
+            return
+        self._write_unknown(row)
+
+    def _write_unknown(self, row: dict[str, Any]) -> None:
+        if not self._unknown_overflow_noted:
+            missing = [name for name in row if name not in self._unknown_header_set]
+            if missing:
+                self._unknown_overflow_noted = True
+                self.note(f"Unknown-byte columns outside the journey header were not logged: {' '.join(missing[:16])}")
+        self._write("unknown", row)
+
     def log_snapshot(self, snapshot: TelemetrySnapshot) -> None:
         if "ui" in self._writers:
             self._write("ui", asdict(snapshot))
@@ -222,8 +285,25 @@ class TelemetryLogger:
         if "ambient" in self._writers:
             self._write("ambient", asdict(environment))
 
+    def _flush_unknown_pending(self) -> None:
+        """Short journey that never saw a complete poll: keep what it has."""
+        if self._unknown_header is not None or not self._unknown_pending:
+            return
+        names = {name for row in self._unknown_pending for name in row} - {"timestamp", "sample"}
+        header = ["timestamp", "sample", *sorted(names)]
+        with self._lock:
+            if self._closed or "raw" not in self._writers:
+                return
+            self._unknown_header = header
+            self._unknown_header_set = set(header)
+            self._open_csv("unknown", header)
+        pending, self._unknown_pending = self._unknown_pending, []
+        for row in pending:
+            self._write("unknown", row)
+
     def close(self) -> None:
         try:
+            self._flush_unknown_pending()
             if self._last_decoded:
                 write_final_values(str(self.paths["final"]), self._last_decoded)
             self._tracker.write_report(str(self.paths["unknown_report"]))
@@ -232,6 +312,7 @@ class TelemetryLogger:
                 self.note(f"{key}={path}")
         finally:
             with self._lock:
+                self._closed = True
                 for handle in list(self._handles.values()):
                     try:
                         handle.close()

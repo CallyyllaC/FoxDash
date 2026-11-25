@@ -1,0 +1,143 @@
+from __future__ import annotations
+
+import csv
+import errno
+import tempfile
+import unittest
+from pathlib import Path
+
+from foxdash_lite.runtime import FoxDashRuntime, RuntimeConfig
+from foxdash_lite.runtime_types import EnvironmentSnapshot, PsaPollResult, RawObdEvent
+from foxdash_lite.telemetry_logger import TelemetryLogger
+
+
+POLLED = ("21C98001", "21CA8001", "21CB8001", "21CC8001", "21CD8001")
+
+
+def _raw_event(command: str, ok: bool = True) -> RawObdEvent:
+    return RawObdEvent("2026-07-03T19:39:02.000+01:00", 1, "poll", "engine", command, ok, 90.0,
+                       "", "", "", None, "ok" if ok else "no hex frames", "")
+
+
+def _poll(sample: int, bodies: dict[str, bytes]) -> PsaPollResult:
+    from foxdash_lite.psa_protocol import build_canonical, decode_body
+
+    decoded = {command: decode_body(command, body) for command, body in bodies.items()}
+    canonical = build_canonical(decoded) if decoded else {}
+    canonical.update({"timestamp": f"2026-07-03T19:39:{sample:02d}.000+01:00", "sample": sample})
+    return PsaPollResult(
+        timestamp=canonical["timestamp"], sample=sample, canonical=canonical,
+        decoded_by_command=decoded, bodies_by_command=dict(bodies),
+        raw_events=[_raw_event(command, command in bodies) for command in POLLED],
+        poll_ok_count=len(bodies), poll_total_count=len(POLLED), parse_issues=[],
+        port="test", adapter_identity="ELM327",
+    )
+
+
+BODIES = {
+    "21C98001": bytes(44),
+    "21CA8001": bytes(44),
+    "21CB8001": bytes(37),
+    "21CC8001": bytes.fromhex("032500A0019A00CD00000032FFFFFF8F1388138813884801FF00FF0103"),
+    "21CD8001": bytes.fromhex("032500490000FF0000002200CD02FA"),
+}
+
+
+def _no_space(*_args, **_kwargs):
+    raise OSError(errno.ENOSPC, "No space left on device")
+
+
+class RuntimeLoggingIsolationTests(unittest.TestCase):
+    """R1: a logging failure must never look like an adapter fault."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.runtime = FoxDashRuntime(RuntimeConfig(source="live", log_dir=self._tmp.name, enable_i2c=False))
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def test_full_disk_during_poll_logging_still_publishes_telemetry(self) -> None:
+        self.runtime.logger.log_poll_result = _no_space  # type: ignore[method-assign]
+        self.runtime.logger.log_snapshot = _no_space  # type: ignore[method-assign]
+        before = self.runtime.store.latest().sequence
+        # Before the fix this raised, and PsaObdReader.run_forever treats any
+        # exception from on_poll as a serial fault: close + re-initialise.
+        self.runtime._on_live_poll(_poll(1, BODIES))
+        state = self.runtime.store.latest()
+        self.assertGreater(state.sequence, before)
+        self.assertEqual(state.telemetry.obdConnection, "live")
+        self.assertEqual(state.telemetry.rpm, 0x0325)
+
+    def test_engine_error_reports_status_without_raising(self) -> None:
+        def broken(*_args, **_kwargs):
+            raise ZeroDivisionError("scoring bug")
+
+        self.runtime.engine.process = broken  # type: ignore[method-assign]
+        self.runtime._on_live_poll(_poll(1, BODIES))
+        self.assertEqual(self.runtime.store.latest().telemetry.obdConnection, "error")
+
+    def test_ambient_logging_failure_does_not_reach_sensor_worker(self) -> None:
+        self.runtime.logger.log_environment = _no_space  # type: ignore[method-assign]
+        self.runtime._publish_environment(EnvironmentSnapshot(ambient_lux_raw=12.0, sensor_ok=True, light_state="measuring"))
+        self.assertEqual(self.runtime.store.latest().environment.ambient_lux_raw, 12.0)
+
+
+class LoggerStreamIsolationTests(unittest.TestCase):
+    def test_one_failing_stream_does_not_stop_the_others(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            logger = TelemetryLogger(tmp)
+            logger.start(source_name="test", session_id="S00000001-20260101_000000-aaaaaa")
+            logger._cleanup_thread.join()
+            logger._writers["raw"].writerow = _no_space  # type: ignore[method-assign]
+            logger.log_poll_result(_poll(1, BODIES))
+            self.assertEqual(logger.write_errors.get("raw"), len(POLLED))
+            logger.close()
+            with open(logger.paths["decoded"], encoding="utf-8") as handle:
+                self.assertEqual(len(list(csv.DictReader(handle))), 1)
+
+    def test_writes_after_close_are_ignored(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            logger = TelemetryLogger(tmp)
+            logger.start(source_name="test", session_id="S00000001-20260101_000000-aaaaaa")
+            logger._cleanup_thread.join()
+            logger.close()
+            logger.log_poll_result(_poll(2, BODIES))
+            logger._write("ui", {"timestamp": "x"})
+            logger.note("late")
+            self.assertFalse(logger._handles)
+
+
+class UnknownHeaderTests(unittest.TestCase):
+    """R3: the unknown-byte header must not depend on the first poll alone."""
+
+    def _rows(self, polls: list[PsaPollResult]) -> tuple[list[str], list[dict[str, str]]]:
+        with tempfile.TemporaryDirectory() as tmp:
+            logger = TelemetryLogger(tmp)
+            logger.start(source_name="test", session_id="S00000001-20260101_000000-aaaaaa")
+            logger._cleanup_thread.join()
+            for poll in polls:
+                logger.log_poll_result(poll)
+            logger.close()
+            with open(logger.paths["unknown"], encoding="utf-8") as handle:
+                reader = csv.DictReader(handle)
+                return list(reader.fieldnames or []), list(reader)
+
+    def test_command_missing_from_first_poll_is_still_logged(self) -> None:
+        partial = {key: value for key, value in BODIES.items() if key != "21CD8001"}
+        header, rows = self._rows([_poll(1, partial), _poll(2, BODIES), _poll(3, BODIES)])
+        self.assertTrue(any(name.startswith("21CD8001_b") for name in header))
+        self.assertEqual(len(rows), 3)
+        self.assertEqual([row["sample"] for row in rows], ["1", "2", "3"])
+        self.assertEqual(rows[0]["21CD8001_b06"], "")
+        self.assertNotEqual(rows[1]["21CD8001_b06"], "")
+
+    def test_short_journey_without_a_complete_poll_keeps_its_rows(self) -> None:
+        partial = {key: value for key, value in BODIES.items() if key != "21CD8001"}
+        header, rows = self._rows([_poll(1, partial)])
+        self.assertEqual(len(rows), 1)
+        self.assertTrue(any(name.startswith("21CC8001_b") for name in header))
+
+
+if __name__ == "__main__":
+    unittest.main()
