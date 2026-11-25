@@ -1,0 +1,291 @@
+<title>FoxDash Engineering Review</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: a single reading column with full-width figure panels; findings as a dense register table. */
+:root {
+  --bg: #f7f8f6; --panel: #fcfcfb; --ink: #121416; --ink-2: #4c5157; --muted: #858a8f;
+  --rule: #e0e2dc; --axis: #c3c5bd; --accent: #1f6fb8;
+  --now: #2a78d6; --base: #eb6834;
+  --sev-high: #d03b3b; --sev-med: #c98500; --sev-low: #6b7280; --ok: #0a7d0a;
+  --chip-ink: #ffffff;
+  --f-display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f1112; --panel: #17191b; --ink: #eef0ee; --ink-2: #c0c4c6; --muted: #8d9296;
+  --rule: #2b2e30; --axis: #3b3f42; --accent: #5aa2ec; --now: #3987e5; --base: #d95926;
+  --sev-high: #e05a5a; --sev-med: #d9971a; --sev-low: #7c838b; --ok: #2fb52f; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0f1112; --panel: #17191b; --ink: #eef0ee; --ink-2: #c0c4c6; --muted: #8d9296;
+  --rule: #2b2e30; --axis: #3b3f42; --accent: #5aa2ec; --now: #3987e5; --base: #d95926;
+  --sev-high: #e05a5a; --sev-med: #d9971a; --sev-low: #7c838b; --ok: #2fb52f; color-scheme: dark; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.55 var(--f-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 32px 64px; }
+main { max-width: 980px; margin: 0 auto; display: grid; gap: 40px; }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; line-height: 1.15; margin: 0; }
+h1 { font-size: clamp(30px, 5vw, 44px); font-weight: 600; letter-spacing: -0.01em; }
+h2 { font-size: 24px; font-weight: 600; }
+h3 { font-size: 17px; font-weight: 600; }
+p { margin: 0; max-width: 68ch; }
+section { display: grid; gap: 16px; min-width: 0; }
+.eyebrow { font: 600 12px/1 var(--f-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; gap: 8px 24px; color: var(--ink-2); font-size: 14px; }
+.meta code, td code, p code, li code { font: 13px var(--f-mono); }
+.lede { font-size: 17px; color: var(--ink-2); max-width: 70ch; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.tile { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 14px 16px; display: grid; gap: 4px; }
+.tile .num { font: 600 30px/1.1 var(--f-display); font-variant-numeric: tabular-nums; }
+.tile .lbl { color: var(--ink-2); font-size: 13.5px; }
+.note { border-left: 3px solid var(--accent); padding: 8px 14px; color: var(--ink-2); font-size: 14px; max-width: 80ch; }
+.tablewrap { overflow-x: auto; border: 1px solid var(--rule); border-radius: 6px; background: var(--panel); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font: 600 12px var(--f-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.id { font: 600 13px var(--f-mono); white-space: nowrap; }
+.chip { display: inline-flex; align-items: center; gap: 5px; font: 600 11.5px var(--f-mono); padding: 2px 7px; border-radius: 3px; color: var(--chip-ink); white-space: nowrap; }
+.chip.high { background: var(--sev-high); } .chip.med { background: var(--sev-med); } .chip.low { background: var(--sev-low); }
+.chip.obs { background: transparent; color: var(--ink-2); border: 1px solid var(--axis); }
+.st { white-space: nowrap; font-size: 13.5px; }
+.st.ok::before { content: "✓ "; color: var(--ok); font-weight: 700; }
+.st.wait::before { content: "◷ "; color: var(--sev-med); font-weight: 700; }
+.st.no::before { content: "– "; color: var(--muted); font-weight: 700; }
+figure { margin: 0; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 16px; display: grid; gap: 10px; min-width: 0; }
+figcaption { color: var(--ink-2); font-size: 13.5px; max-width: 80ch; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 12px; height: 12px; border-radius: 2px; display: inline-block; }
+.chart { position: relative; overflow-x: auto; }
+.chart svg { display: block; width: 100%; height: auto; min-width: 520px; }
+.chart text { fill: var(--ink-2); font: 12px var(--f-body); }
+.chart text.val { fill: var(--ink); font: 600 12px var(--f-mono); }
+.chart .grid { stroke: var(--rule); stroke-width: 1; }
+.chart .axis { stroke: var(--axis); stroke-width: 1; }
+.tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--bg); font: 12.5px/1.4 var(--f-body); padding: 6px 9px; border-radius: 4px; white-space: nowrap; transform: translate(-50%, -110%); }
+ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; max-width: 78ch; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Sans:wght@400;600&display=swap">
+
+<main>
+<header style="display:grid;gap:14px">
+  <div class="eyebrow">Work package 1 · Engineering review and optimisation</div>
+  <h1>FoxDash Engineering Review</h1>
+  <div class="meta">
+    <span>Baseline <code>bdae72c</code> → <code>6fef0c9</code></span>
+    <span>2026-11-25</span>
+    <span>PSA SID807 · Raspberry Pi Zero 2 W target</span>
+    <span>Offline only: no Pi access, no deployment</span>
+  </div>
+  <p class="lede">The whole application was reviewed against 73 recorded ECU captures (128,061 polls, 724,084 command responses, about 27 hours of engine time). Eight defects were fixed with regression tests. Five performance changes were made, each verified to give output identical to the baseline before it was measured.</p>
+</header>
+
+<section aria-labelledby="sum">
+  <h2 id="sum">At a glance</h2>
+  <div class="tiles">
+    <div class="tile"><div class="num">8</div><div class="lbl">defects fixed, 1 high severity</div></div>
+    <div class="tile"><div class="num">−43 %</div><div class="lbl">telemetry pipeline CPU per poll (reader, logging, scoring, LEDs)</div></div>
+    <div class="tile"><div class="num">−10.5 %</div><div class="lbl">dashboard UI-thread time per 10 Hz tick</div></div>
+    <div class="tile"><div class="num">118 → 146</div><div class="lbl">automated tests, all passing</div></div>
+  </div>
+  <p class="note">All timings were taken on a desktop (AMD Ryzen, Python 3.14, Windows). They compare the same recorded inputs before and after a change and are not Raspberry Pi measurements. The Pi checks are listed under hardware validation.</p>
+</section>
+
+<section aria-labelledby="reg">
+  <h2 id="reg">Findings register</h2>
+  <div class="tablewrap"><table>
+    <thead><tr><th>ID</th><th>Severity</th><th>Finding</th><th>Status</th><th>Commit</th></tr></thead>
+    <tbody id="findings"></tbody>
+  </table></div>
+  <p style="color:var(--ink-2);font-size:14px">The following were reviewed with no defects found: state store, session identity, ignition power manager, backlight and linked brightness, ambient sensor, BlinkStick transport, regime model (observation-only), and the kiosk launch scripts.</p>
+</section>
+
+<section aria-labelledby="rel">
+  <h2 id="rel">Reliability fixes</h2>
+  <div class="two">
+    <div style="display:grid;gap:8px"><h3>A full SD card no longer blanks the dashboard</h3><p>The reader treated any exception from its poll callback as a serial fault. Logging runs inside that callback, so a full disk closed and re-initialised the adapter every poll and the dashboard stayed on "reconnecting". Logging and scoring failures are now isolated, one failing log stream no longer stops the others, and a scoring error is shown as a status.</p></div>
+    <div style="display:grid;gap:8px"><h3>Garbled CAN responses are rejected</h3><p>Multi-frame reassembly ignored ISO-TP sequence numbers and the declared length. A lost frame shifted every later byte by seven, so DPF pressure and regen counters were read from the wrong offsets while the response was still marked "ok". All 724,084 recorded responses still parse to identical bytes under the stricter rules.</p></div>
+    <div style="display:grid;gap:8px"><h3>Recovery from a silent ECU</h3><p>Adapter setup only re-ran after a serial exception. After 30 polls with no answer at all, the reader now reconnects and repeats the setup. This needs a test on the car (H3).</p></div>
+    <div style="display:grid;gap:8px"><h3>Logs and replays you can trust</h3><p>The unknown-byte log no longer drops a command for the whole journey when it was missing from the first poll. Replay uses the log's own clock, so acceleration no longer doubles at 2× speed. <code>convert-log</code> now reproduces the scores the dashboard shows.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="perf">
+  <h2 id="perf">Performance</h2>
+  <p>Each component's CPU per second of driving, at the recorded rates: one poll every ~0.75 s, LEDs at 50 Hz, dashboard at 10 Hz. Medians of three interleaved before/after runs on a 96-minute recorded journey.</p>
+  <figure>
+    <div class="legend"><span><i class="sw" style="background:var(--base)"></i>Baseline <code>bdae72c</code></span><span><i class="sw" style="background:var(--now)"></i>After review</span></div>
+    <div class="chart" id="c-budget"></div>
+    <figcaption>The dashboard UI is about 95 % of FoxDash's CPU. Telemetry processing fell 29 % and the LED worker 69 %, but they were already small. Most of the UI cost comes from visual design choices (below).</figcaption>
+  </figure>
+  <div style="display:grid;gap:16px">
+    <figure>
+      <h3>Per poll, reader thread</h3>
+      <div class="legend"><span><i class="sw" style="background:var(--base)"></i>Baseline</span><span><i class="sw" style="background:var(--now)"></i>After</span></div>
+      <div class="chart" id="c-stages"></div>
+      <figcaption>µs per ECU poll. Logging did one flush syscall per row (~39 per poll). It now flushes once per poll and produces byte-identical files.</figcaption>
+    </figure>
+    <figure>
+      <h3>Per 10 Hz tick, UI thread</h3>
+      <div class="legend"><span><i class="sw" style="background:var(--base)"></i>Baseline</span><span><i class="sw" style="background:var(--now)"></i>After</span></div>
+      <div class="chart" id="c-ui"></div>
+      <figcaption>ms per tick. Alert cards no longer re-assign unchanged styles on every pulse, and the dither texture is rasterised once.</figcaption>
+    </figure>
+  </div>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Measurement</th><th class="num">Baseline</th><th class="num">After</th><th class="num">Change</th></tr></thead>
+    <tbody>
+      <tr><td>Logging per poll (µs)</td><td class="num">1,595</td><td class="num">1,053</td><td class="num">−34 %</td></tr>
+      <tr><td>Write syscalls per poll</td><td class="num">~39</td><td class="num">~5</td><td class="num">−87 %</td></tr>
+      <tr><td>fsync per poll</td><td class="num">1.57</td><td class="num">1.29</td><td class="num">−18 %</td></tr>
+      <tr><td>LED worker per 50 Hz tick (µs)</td><td class="num">75</td><td class="num">22</td><td class="num">−70 %</td></tr>
+      <tr><td>Text-to-strip conversions per UI tick</td><td class="num">3.44</td><td class="num">2.77</td><td class="num">−19.5 %</td></tr>
+      <tr><td>Journey archiving at boot, 55 MB journey (CPU s)</td><td class="num">1.28</td><td class="num">0.69</td><td class="num">−46 %</td></tr>
+      <tr><td>Archive size (fraction of raw)</td><td class="num">0.1267</td><td class="num">0.1289</td><td class="num">+1.6 %</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section aria-labelledby="dec">
+  <h2 id="dec">Decisions for you</h2>
+  <p>These would save more CPU but change how the dashboard looks or how much log data could be lost, so they were measured and not applied.</p>
+  <figure>
+    <h3>UI-thread time per tick under each option</h3>
+    <div class="chart" id="c-variants"></div>
+    <figcaption>ms per tick, mean of two runs. "Pulses frozen" holds the heartbeat and alert-border colours steady. "Easing off" makes bars jump straight to their new value.</figcaption>
+  </figure>
+  <ul>
+    <li><b>D1 · fsync cadence.</b> Logs are forced to the SD card about 1.3 times per poll on the reader thread, which delays the next ECU request. Syncing every 5 seconds instead would cut this, with up to 5 s of log at risk on an unexpected power loss. The UPS and graceful shutdown now cover the normal ignition-off case.</li>
+    <li><b>D2 · Colour pulses.</b> Freezing them saved 35–45 % of UI-thread time. Lighter options are to pulse at 5 Hz, or to pulse only the small heartbeat glyph instead of whole card borders.</li>
+    <li><b>D3 · Bar easing.</b> Turning easing off saved about 25 %. A lighter option is to snap once the bar is within one drawn sub-cell of its target.</li>
+  </ul>
+</section>
+
+<section aria-labelledby="poll">
+  <h2 id="poll">ECU poll rate (observation)</h2>
+  <figure>
+    <div class="chart" id="c-poll"></div>
+    <figcaption>Median time between polls for each recorded capture, in seconds. The configured interval is 0.25 s, but captures with a live ECU ran at 0.66–0.82 s. Five responses of ~90 ms account for ~0.45 s; the remaining ~0.3 s was spent in FoxDash itself on the July build. Grey dots are captures with the CAN bus asleep (every response <code>CAN ERROR</code>). Measuring this on the Pi is check H2.</figcaption>
+  </figure>
+</section>
+
+<section aria-labelledby="val">
+  <h2 id="val">Validation evidence</h2>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Check</th><th>Input</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><td>Session logs byte-identical</td><td>3,000 recorded polls through reader, logger and engine</td><td class="st ok">All 10 data files identical to <code>bdae72c</code></td></tr>
+      <tr><td>ISO-TP reassembly unchanged on real data</td><td>724,084 recorded responses</td><td class="st ok">Identical bodies and statuses</td></tr>
+      <tr><td>LED output bit-identical</td><td>22,200 ticks at 50 Hz with varying ambient light</td><td class="st ok">Identical frames and brightness</td></tr>
+      <tr><td>Dashboard frames identical</td><td>2,100 recorded ticks (normal and debug view) + 480 synthetic ticks with brightness changes and alerts</td><td class="st ok">SHA-256 of every exported frame matches</td></tr>
+      <tr><td>Regression tests</td><td>28 new tests; each defect test fails on <code>bdae72c</code></td><td class="st ok">146 pass</td></tr>
+      <tr><td>Archive corruption still detected without <code>testzip()</code></td><td>Stored entry with one flipped byte</td><td class="st ok">Verification raises <code>BadZipFile</code></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section aria-labelledby="hw">
+  <h2 id="hw">Hardware validation still needed</h2>
+  <div class="tablewrap"><table>
+    <thead><tr><th>ID</th><th>Check</th><th>Pass criterion</th></tr></thead>
+    <tbody>
+      <tr><td class="id">H1</td><td>Per-thread CPU on the Pi, car off and on a 15-min drive</td><td>No thread above the recorded baseline (UI 18 % car off, 65 % in replay)</td></tr>
+      <tr><td class="id">H2</td><td>Median ECU poll cycle after a drive</td><td>No slower than the recorded 0.74–0.79 s</td></tr>
+      <tr><td class="id">H3</td><td>Ignition off for 5 s and 20 s, then restart</td><td>Telemetry resumes without restarting FoxDash</td></tr>
+      <tr><td class="id">H4</td><td>Fill the log filesystem while live</td><td>Dashboard keeps updating; no reconnect loop</td></tr>
+      <tr><td class="id">H5</td><td>BlinkStick behaviour</td><td>Unchanged colours, width, marker and regen amber</td></tr>
+      <tr><td class="id">H7</td><td>Boot with a loose completed journey</td><td>Archive created and verified; sources removed</td></tr>
+    </tbody>
+  </table></div>
+</section>
+</main>
+
+<script>
+const FINDINGS = [
+  ["R1","high","Logging or scoring failure looked like an adapter fault; a full SD card left the dashboard reconnecting forever.","ok","Fixed and tested","b9f7566"],
+  ["R2","med","ISO-TP reassembly accepted lost, repeated or truncated CAN frames as valid shifted data.","ok","Fixed and tested","6becfd9"],
+  ["R3","med","Unknown-byte log header frozen from the first poll; absent commands dropped all journey.","ok","Fixed and tested","b9f7566"],
+  ["R4","med","No recovery when the adapter stays open but the ECU stops answering.","wait","Fixed; needs car (H3)","9c711d2"],
+  ["R5","med","convert-log re-scored with intermediate pass-1 scores, not the dashboard's.","ok","Fixed and tested","c191174"],
+  ["R6","low","Replay used wall-clock time, so speed scaled acceleration, DPF trend and mood dwell.","ok","Fixed and tested","c191174"],
+  ["R7","low","Pedal fallback looked up names that never occur; dead code.","ok","Fixed and tested","c191174"],
+  ["R8","low","Write racing logger close() raised on a worker thread or re-opened a file.","ok","Fixed and tested","b9f7566"],
+  ["P1","med","Logging was ~2/3 of reader-thread time: one flush per row, slow value formatting.","ok","Done, byte-identical","56fe3db"],
+  ["P2","med","LED worker re-rendered and re-eased 96 channels at 50 Hz for inputs changing 1–3 Hz.","ok","Done, bit-identical","3c12eff"],
+  ["P3","med","Alert pulses re-assigned unchanged styles and re-rasterised the card texture each tick.","ok","Done, frame-identical","8933bd0"],
+  ["P4","low","Archives decompressed four times and compressed at level 9 at boot.","ok","Done","eebd8f8"],
+  ["P5","low","Pass-1 scores computed then discarded (19 µs per poll).","no","Rejected: no meaningful gain","—"],
+  ["M1","low","Two divergent scoring implementations.","no","Deferred to scoring revision","—"],
+  ["M2","low","Duplicated legacy alias columns in the decoded CSV.","no","Deferred: schema change","—"],
+  ["M3","low","Serial reads busy-poll every 3 ms against the UI thread.","no","Deferred: needs adapter","—"],
+  ["O1","obs","ECU poll cycle ~0.75 s against a 0.25 s setting; ~0.3 s spent in FoxDash.","wait","Measure on Pi (H2)","—"],
+  ["O2","obs","Flow-card alert active 58 % of a recorded drive.","no","Passed to WP2","—"],
+];
+const sevLabel = {high:"HIGH", med:"MEDIUM", low:"LOW", obs:"OBSERVATION"};
+document.getElementById("findings").innerHTML = FINDINGS.map(([id,sev,text,st,stText,commit]) =>
+  `<tr><td class="id">${id}</td><td><span class="chip ${sev}">${sevLabel[sev]}</span></td><td>${text}</td><td class="st ${st}">${stText}</td><td class="id">${commit}</td></tr>`).join("");
+
+const POLL = [{"f":"0619 1545","c":0.471,"ok":0},{"f":"0619 1548","c":0.475,"ok":0},{"f":"0619 1550","c":0.482,"ok":0},{"f":"0619 1556","c":0.475,"ok":0},{"f":"0619 1601","c":0.661,"ok":1},{"f":"0619 1602","c":0.471,"ok":0},{"f":"0621 1500","c":0.663,"ok":1},{"f":"0621 1500","c":0.686,"ok":1},{"f":"0621 1500","c":0.7445,"ok":1},{"f":"0621 1510","c":0.752,"ok":1},{"f":"0621 1520","c":0.742,"ok":1},{"f":"0621 1656","c":0.723,"ok":1},{"f":"0621 1812","c":0.746,"ok":1},{"f":"0621 1948","c":0.659,"ok":1},{"f":"0621 1948","c":0.727,"ok":1},{"f":"0621 2124","c":0.742,"ok":1},{"f":"0621 2249","c":0.7725,"ok":1},{"f":"0621 2254","c":0.7845,"ok":1},{"f":"0621 2300","c":0.743,"ok":1},{"f":"0622 0020","c":0.736,"ok":1},{"f":"0622 0020","c":0.768,"ok":1},{"f":"0703 1430","c":0.743,"ok":1},{"f":"0703 1510","c":0.562,"ok":1},{"f":"0703 1510","c":0.767,"ok":1},{"f":"0703 1535","c":0.719,"ok":1},{"f":"0703 1536","c":0.814,"ok":1},{"f":"0703 1606","c":0.774,"ok":1},{"f":"0703 1616","c":0.772,"ok":1},{"f":"0703 1626","c":0.759,"ok":1},{"f":"0703 1752","c":0.785,"ok":1},{"f":"0703 1918","c":0.823,"ok":1},{"f":"0703 1918","c":0.78,"ok":1},{"f":"0703 1928","c":0.781,"ok":1},{"f":"0703 1938","c":0.7865,"ok":1},{"f":"0703 1938","c":0.773,"ok":1},{"f":"0703 2114","c":0.773,"ok":1},{"f":"0703 2250","c":0.813,"ok":1},{"f":"0703 2250","c":0.823,"ok":1},{"f":"0703 2250","c":0.792,"ok":1},{"f":"0703 2301","c":0.783,"ok":1},{"f":"0703 2311","c":0.776,"ok":1},{"f":"0703 2321","c":0.792,"ok":1},{"f":"0703 2331","c":0.81,"ok":1},{"f":"0703 2331","c":0.774,"ok":1},{"f":"0704 0102","c":0.78,"ok":1},{"f":"0704 0223","c":0.705,"ok":1},{"f":"0704 0228","c":0.809,"ok":1},{"f":"0704 0238","c":0.787,"ok":1},{"f":"0704 0249","c":0.782,"ok":1},{"f":"0704 0259","c":0.759,"ok":1},{"f":"0704 0309","c":0.762,"ok":1},{"f":"0704 0445","c":0.765,"ok":1}];
+
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+function tipFor(host) { const t = document.createElement("div"); t.className = "tip"; t.hidden = true; host.appendChild(t); return t; }
+function bindTip(host, tip, node, text) {
+  const show = ev => { const r = host.getBoundingClientRect(); tip.textContent = text; tip.hidden = false;
+    tip.style.left = (ev.clientX - r.left + host.scrollLeft) + "px"; tip.style.top = (ev.clientY - r.top) + "px"; };
+  node.addEventListener("pointermove", show); node.addEventListener("pointerleave", () => tip.hidden = true);
+}
+function niceMax(v) { const p = Math.pow(10, Math.floor(Math.log10(v))); for (const m of [1,2,2.5,5,10]) if (m*p >= v) return m*p; return 10*p; }
+const fmt = (v, d) => v.toLocaleString("en-GB", {minimumFractionDigits: d, maximumFractionDigits: d});
+
+// Horizontal bars; rows of [label, values[]], one value per series.
+function hbars(id, rows, series, unit, digits) {
+  const host = document.getElementById(id); const tip = tipFor(host);
+  const W = 640, labelW = 160, right = 70, rowH = series.length * 16 + 14, top = 8, H = top + rows.length * rowH + 26;
+  const svg = el("svg", {viewBox: `0 0 ${W} ${H}`, role: "img"}, null); host.prepend(svg);
+  const max = niceMax(Math.max(...rows.flatMap(r => r[1])));
+  const x = v => labelW + (W - labelW - right) * v / max;
+  for (let i = 0; i <= 4; i++) { const v = max * i / 4, gx = x(v);
+    el("line", {x1: gx, x2: gx, y1: top, y2: H - 22, class: i ? "grid" : "axis"}, svg);
+    el("text", {x: gx, y: H - 6, "text-anchor": "middle"}, svg).textContent = fmt(v, v < 10 && max <= 10 ? 1 : 0); }
+  rows.forEach(([label, vals], ri) => {
+    const y0 = top + ri * rowH + 6;
+    el("text", {x: labelW - 10, y: y0 + series.length * 8 + 4, "text-anchor": "end"}, svg).textContent = label;
+    vals.forEach((v, si) => {
+      const y = y0 + si * 16, w = Math.max(1, x(v) - labelW);
+      const b = el("rect", {x: labelW, y, width: w, height: 12, rx: 2, fill: `var(${series[si].color})`}, svg);
+      el("text", {x: labelW + w + 6, y: y + 10, class: "val"}, svg).textContent = fmt(v, digits);
+      const hit = el("rect", {x: labelW, y: y - 2, width: W - labelW, height: 16, fill: "transparent"}, svg);
+      bindTip(host, tip, hit, `${label} · ${series[si].name}: ${fmt(v, digits)} ${unit}`);
+    });
+  });
+}
+const S = [{name: "baseline", color: "--base"}, {name: "after", color: "--now"}];
+hbars("c-budget", [["Dashboard UI", [67.67, 60.59]], ["Telemetry", [3.15, 2.24]], ["LED worker (50 Hz)", [4.19, 1.29]]], S, "ms CPU per second", 2);
+hbars("c-stages", [["Reader / decode", [348, 298]], ["Logging", [1595, 1053]], ["Scoring engine", [265, 220]], ["Publish + UI row", [211, 153]]], S, "µs per poll", 0);
+hbars("c-ui", [["refresh_dashboard", [2.15, 1.90]], ["Compositing", [4.62, 4.16]]], S, "ms per tick", 2);
+hbars("c-variants", [["As shipped", [6.58]], ["Easing off (D3)", [4.89]], ["Pulses frozen (D2)", [4.14]], ["Both", [3.24]]], [{name: "UI thread", color: "--now"}], "ms per tick", 2);
+
+(function pollChart() {
+  const host = document.getElementById("c-poll"); const tip = tipFor(host);
+  const W = 640, H = 200, L = 44, R = 12, T = 10, B = 30;
+  const svg = el("svg", {viewBox: `0 0 ${W} ${H}`, role: "img"}, null); host.prepend(svg);
+  const y = v => T + (H - T - B) * (1 - v / 1.0);
+  const x = i => L + (W - L - R) * (i + 0.5) / POLL.length;
+  [0, 0.25, 0.5, 0.75, 1.0].forEach(v => { el("line", {x1: L, x2: W - R, y1: y(v), y2: y(v), class: v ? "grid" : "axis"}, svg);
+    el("text", {x: L - 8, y: y(v) + 4, "text-anchor": "end"}, svg).textContent = v.toFixed(2); });
+  const target = el("line", {x1: L, x2: W - R, y1: y(0.25), y2: y(0.25), stroke: "var(--sev-med)", "stroke-width": 2, "stroke-dasharray": "5 4"}, svg);
+  el("text", {x: W - R, y: y(0.25) - 6, "text-anchor": "end"}, svg).textContent = "configured 0.25 s";
+  POLL.forEach((p, i) => {
+    const c = el("circle", {cx: x(i), cy: y(p.c), r: 4.5, fill: p.ok ? "var(--now)" : "var(--muted)", stroke: "var(--panel)", "stroke-width": 2}, svg);
+    const hit = el("circle", {cx: x(i), cy: y(p.c), r: 9, fill: "transparent"}, svg);
+    bindTip(host, tip, hit, `2026-${p.f.slice(0,2)}-${p.f.slice(2,4)} ${p.f.slice(5,7)}:${p.f.slice(7)} · ${p.c.toFixed(3)} s${p.ok ? "" : " · bus asleep"}`);
+  });
+  el("text", {x: L, y: H - 8}, svg).textContent = "2026-06-19";
+  el("text", {x: W - R, y: H - 8, "text-anchor": "end"}, svg).textContent = "2026-07-04";
+})();
+</script>

@@ -44,10 +44,10 @@ Deferred (with justification).
 | 1.1 Baseline and inventory | Validated | See baseline above |
 | 1.2 Code review (all modules) | Validated | Findings in `wp1-findings.md` (R1–R8, P1–P5, M1–M3, D1–D3) |
 | 1.3 Preserve existing behaviour | Validated | Byte-identical logs (3,000 polls), bit-identical LED frames (22,200 ticks), SHA-identical UI frames (2,580 ticks) vs `bdae72c` |
-| 1.4 Fixes + regression tests | Validated | R1–R8 fixed; 30+ new tests |
+| 1.4 Fixes + regression tests | Validated | R1–R8 fixed; 28 new tests (146 total) |
 | 1.4 Performance baseline / after | Validated | `tools/bench/`; pipeline −43 % CPU, UI thread −10.5 % (desktop) |
 | 1.4 Owner decisions | Blocked (owner) | D1 fsync cadence, D2 pulses, D3 easing |
-| 1.5 HTML engineering report | In progress | `docs/review/wp1-engineering-report.html` |
+| 1.5 HTML engineering report | Validated | `docs/review/wp1-engineering-report.html` (published privately: https://claude.ai/artifact/PUbv97RNw9hVHbxan4eee1) |
 | Hardware validation | Blocked (hardware) | `hardware-validation.md` H1–H7 |
 
 ## Work Package 2 — ECU protocol and telemetry investigation
@@ -90,5 +90,5 @@ Baseline comparisons run the same bench scripts against `git archive bdae72c`.
 
 ## Next action
 
-Write and publish the WP1 HTML engineering report, then start WP2 with the
+WP1 complete. Start WP2 with the
 independent raw-byte inventory (`tools/ecu/`).
