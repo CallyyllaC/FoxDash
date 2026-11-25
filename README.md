@@ -78,7 +78,7 @@ Press `d` to inspect raw/filtered lux and current `Brightness ... palette/curren
 
 ### Ignition detection and graceful shutdown (Pi)
 
-`--enable-power-management` watches the SEENGREAT supercapacitor UPS `DetcVIN` signal on GPIO BCM 10 (HIGH = external power). When external power is lost the driving-cue strip becomes a 60-second countdown. It cancels instantly if power returns. At expiry FoxDash saves its logs, blanks the BlinkStick, dims the backlight and asks the OS to power off. The launcher currently runs it in `--power-dry-run` mode. See [docs/power-management.md](docs/power-management.md) for configuration, permissions, behaviour and the outstanding hardware checklist.
+`--enable-power-management` watches the SEENGREAT supercapacitor UPS `DetcVIN` signal on GPIO BCM 10 (HIGH = external power). When external power is lost the driving-cue strip becomes a 60-second countdown. It cancels instantly if power returns. At expiry FoxDash saves its logs, blanks the BlinkStick, dims the backlight and asks the OS to power off. The Pi launcher runs it live (real shutdowns) since 2026-11-25. See [docs/power-management.md](docs/power-management.md) for configuration, permissions, behaviour and the outstanding hardware checklist.
 
 ### Boot screen and kiosk session (Pi)
 

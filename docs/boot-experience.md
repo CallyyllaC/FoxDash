@@ -168,7 +168,7 @@ its own branch.
 | Power-loss countdown and cancel | Pass: external power pulled for 9 s, countdown started and cancelled (`power_events.log`), rendering normal, no cursor |
 | FoxDash restart | Pass: python killed, back in ~2 s in the same window, no text, no cursor |
 | Shutdown permission in the kiosk session | Pass: `logind CanPowerOff=yes` |
-| Graceful power-off | Not yet tested: power management still runs with `--power-dry-run` |
+| Graceful power-off | Not yet tested: power management switched from `--power-dry-run` to live on 2026-11-25 |
 
 ## Known limitations
 

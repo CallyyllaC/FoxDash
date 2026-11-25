@@ -30,9 +30,11 @@ No other GPIO is used.
 | `--power-debounce S` | `0.25` | How long a signal change must persist before it counts (0–5) |
 | `--power-dry-run` | off | Run the countdown and the shutdown decision, but never stop FoxDash or power off |
 
-The Pi launcher `deploy/raspberry-pi/run_dashboard_visible.sh` currently passes
-`--enable-power-management --power-dry-run`. To arm real shutdowns, remove
-`--power-dry-run` from that line, but only after the hardware checklist below.
+The Pi launcher `deploy/raspberry-pi/run_dashboard_visible.sh` passes
+`--enable-power-management`, so real shutdowns are armed (since 2026-11-25,
+ahead of the hardware checklist below; until then every ignition-off was an
+uncontrolled power loss once the capacitors drained). Add `--power-dry-run` to
+that line to go back to countdown-only.
 
 One-time permission setup on the Pi (see [Permissions](#permissions)):
 
@@ -255,8 +257,9 @@ See checklist items 4 and 5.
 
 ## Outstanding hardware validation checklist
 
-Real shutdowns are still disabled (`--power-dry-run`). Complete these before
-removing that flag. Before each run, record the ambient temperature, the
+Real shutdowns were armed on 2026-11-25 before these were complete. They are
+still needed to confirm the 60 s delay is safe, especially after short ignition
+cycles (items 4 and 5). Before each run, record the ambient temperature, the
 supply, how long it charged, the display brightness and the LED state.
 
 1. **Fully charged, cold (around 0–2 °C).** Charge for at least 10 minutes, unplug, and

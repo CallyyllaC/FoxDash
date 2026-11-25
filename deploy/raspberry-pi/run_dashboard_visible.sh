@@ -11,7 +11,7 @@ mkdir -p "$(dirname "$RUNNER_LOG")"
 
 start_foxdash() {
     "$PYTHON_BIN" -u -m foxdash_lite run --source live --refresh-hz 10 --enable-leds --enable-ambient-brightness \
-        --enable-power-management --power-dry-run
+        --enable-power-management
 }
 
 run_dashboard_kiosk() {
