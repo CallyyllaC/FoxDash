@@ -140,27 +140,73 @@ class UnknownHeaderTests(unittest.TestCase):
 
 
 class LoggerBatchingTests(unittest.TestCase):
-    """P1: rows are batched per event but still reach the OS when it ends."""
+    """P1 + D1: rows reach the OS at the end of each event; fsync happens on
+    the background syncer every few seconds and is forced at finalisation."""
 
-    def test_poll_rows_are_on_disk_when_log_poll_result_returns(self) -> None:
+    def _start(self, tmp, interval):
+        logger = TelemetryLogger(tmp, fsync_interval_s=interval)
+        logger.start(source_name="test", session_id="S00000001-20260101_000000-aaaaaa")
+        logger._cleanup_thread.join()
+        return logger
+
+    def test_poll_rows_are_on_disk_without_fsync_on_the_reader_thread(self) -> None:
         from unittest import mock
         import foxdash_lite.telemetry_logger as logger_module
 
         with tempfile.TemporaryDirectory() as tmp:
-            logger = TelemetryLogger(tmp, fsync_every_rows=4)
-            logger.start(source_name="test", session_id="S00000001-20260101_000000-aaaaaa")
-            logger._cleanup_thread.join()
+            logger = self._start(tmp, None)
             with mock.patch.object(logger_module.os, "fsync") as fsync:
                 logger.log_poll_result(_poll(1, BODIES))
-                # Read through a separate handle while the logger is still open.
                 with open(logger.paths["raw"], encoding="utf-8") as handle:
                     self.assertEqual(len(list(csv.DictReader(handle))), len(POLLED))
                 with open(logger.paths["decoded"], encoding="utf-8") as handle:
                     self.assertEqual(len(list(csv.DictReader(handle))), 1)
-                # raw passed 4 rows (5 written) -> exactly one fsync for it.
-                synced = [call.args[0] for call in fsync.call_args_list]
-                self.assertIn(logger._handles["raw"].fileno(), synced)
-                self.assertNotIn(logger._handles["decoded"].fileno(), synced)
+                fsync.assert_not_called()
+                self.assertIn("raw", logger._dirty)
+                # The syncer pass fsyncs exactly the streams written since the last pass.
+                dirty = set(logger._dirty)
+                self.assertEqual(dirty, {"raw", "decoded", "changes", "unknown"})
+                self.assertEqual(logger.sync_now(), len(dirty))
+                self.assertFalse(logger._dirty)
+            logger.close()
+
+    def test_background_syncer_runs_on_its_interval(self) -> None:
+        import time as time_module
+
+        with tempfile.TemporaryDirectory() as tmp:
+            logger = self._start(tmp, 0.05)
+            logger.log_poll_result(_poll(1, BODIES))
+            deadline = time_module.monotonic() + 3.0
+            while logger.fsync_count == 0 and time_module.monotonic() < deadline:
+                time_module.sleep(0.02)
+            self.assertGreater(logger.fsync_count, 0)
+            self.assertEqual(logger._sync_thread.name, "foxdash-log-sync")
+            logger.close()
+            self.assertFalse(logger._sync_thread.is_alive())
+
+    def test_close_forces_every_stream_and_summary_file_to_disk(self) -> None:
+        from unittest import mock
+        import foxdash_lite.telemetry_logger as logger_module
+
+        with tempfile.TemporaryDirectory() as tmp:
+            logger = self._start(tmp, 3600.0)  # syncer would not run during the test
+            logger.log_poll_result(_poll(1, BODIES))
+            open_streams = len(logger._handles)
+            with mock.patch.object(logger_module.os, "fsync") as fsync:
+                logger.close()
+            # every open stream + final values + unknown report
+            self.assertGreaterEqual(fsync.call_count, open_streams + 2)
+
+    def test_fsync_failure_is_recorded_not_raised(self) -> None:
+        from unittest import mock
+        import foxdash_lite.telemetry_logger as logger_module
+
+        with tempfile.TemporaryDirectory() as tmp:
+            logger = self._start(tmp, None)
+            logger.log_poll_result(_poll(1, BODIES))
+            with mock.patch.object(logger_module.os, "fsync", side_effect=OSError(errno.EIO, "I/O error")):
+                logger.sync_now()
+            self.assertGreaterEqual(logger.write_errors.get("raw", 0), 1)
             logger.close()
 
 

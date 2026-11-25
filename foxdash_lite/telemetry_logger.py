@@ -53,12 +53,47 @@ ENVIRONMENT_COLUMNS = [
 ]
 
 
-class TelemetryLogger:
-    """Session recorder. Receives events; never talks to OBD or UI."""
+DEFAULT_FSYNC_INTERVAL_S = 5.0
 
-    def __init__(self, log_dir: str | Path | None = None, *, fsync_every_rows: int = 25) -> None:
+
+def _fsync_directory(path: Path) -> None:
+    if os.name == "nt":
+        return
+    try:
+        descriptor = os.open(path, os.O_RDONLY)
+        try:
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+    except OSError:
+        pass
+
+
+class TelemetryLogger:
+    """Session recorder. Receives events; never talks to OBD or UI.
+
+    Durability (owner decision D1, 2026-11-25): every logged event (one poll,
+    one snapshot, one ambient sample) hands its rows to the OS when it ends,
+    so a crash of FoxDash itself loses at most the event in progress. Forcing
+    those rows onto the SD card (fsync) happens on a background syncer every
+    ``fsync_interval_s`` seconds (default 5) for every stream written since
+    the previous sync, and unconditionally when the journey is finalised by
+    ``close()`` (normal exit and the ignition shutdown sequence). An
+    unexpected power loss can therefore lose up to ~5 s of rows (plus the
+    filesystem's own commit delay); the reader thread never waits for the SD
+    card.
+    """
+
+    def __init__(
+        self,
+        log_dir: str | Path | None = None,
+        *,
+        fsync_interval_s: float | None = DEFAULT_FSYNC_INTERVAL_S,
+    ) -> None:
         self.log_dir = Path(log_dir) if log_dir is not None else Path.home() / "CarOBD" / "logs"
-        self.fsync_every_rows = max(1, int(fsync_every_rows))
+        # None or <= 0 disables the background syncer (tests, tools); close()
+        # still forces a full sync.
+        self.fsync_interval_s = float(fsync_interval_s) if fsync_interval_s and fsync_interval_s > 0 else None
         self._handles: dict[str, Any] = {}
         self._writers: dict[str, csv.DictWriter] = {}
         self._counts: dict[str, int] = {}
@@ -72,7 +107,11 @@ class TelemetryLogger:
         self._session_id = ""
         self._cleanup_thread: threading.Thread | None = None
         self.write_errors: dict[str, int] = {}
-        self._synced_counts: dict[str, int] = {}
+        self._dirty: set[str] = set()
+        self._sync_lock = threading.Lock()  # held while fsyncing; close() takes it before closing fds
+        self._sync_stop = threading.Event()
+        self._sync_thread: threading.Thread | None = None
+        self.fsync_count = 0
         self._batch_state = threading.local()
         self._closed = False
         self._unknown_pending: list[dict[str, Any]] = []
@@ -143,6 +182,41 @@ class TelemetryLogger:
             daemon=True,
         )
         self._cleanup_thread.start()
+        if self.fsync_interval_s is not None:
+            self._sync_thread = threading.Thread(target=self._run_syncer, name="foxdash-log-sync", daemon=True)
+            self._sync_thread.start()
+
+    def _run_syncer(self) -> None:
+        while not self._sync_stop.wait(self.fsync_interval_s):
+            self.sync_now()
+
+    def sync_now(self, *, all_streams: bool = False) -> int:
+        """fsync streams written since the last sync (or all open streams).
+
+        Safe from any thread. File descriptors are collected under the write
+        lock but fsynced outside it, so writers never wait for the SD card;
+        ``_sync_lock`` keeps close() from closing a descriptor mid-fsync.
+        """
+        with self._sync_lock:
+            with self._lock:
+                keys = list(self._handles) if all_streams else [key for key in self._dirty if key in self._handles]
+                self._dirty.clear()
+                targets = []
+                for key in keys:
+                    try:
+                        targets.append((key, self._handles[key].fileno()))
+                    except (OSError, ValueError):
+                        continue
+            synced = 0
+            for key, descriptor in targets:
+                try:
+                    os.fsync(descriptor)
+                    synced += 1
+                except OSError as exc:
+                    with self._lock:
+                        self._record_write_error(key, exc)
+            self.fsync_count += synced
+            return synced
 
     def _run_cleanup(self, active_session_id: str) -> None:
         try:
@@ -173,7 +247,6 @@ class TelemetryLogger:
         self._handles[key] = handle
         self._writers[key] = writer
         self._counts[key] = 0
-        self._synced_counts[key] = 0
 
     def _write(self, key: str, row: dict[str, Any]) -> None:
         # OBD and I²C have separate worker threads. Serialising file writes
@@ -199,25 +272,17 @@ class TelemetryLogger:
                 self._flush_stream(key)
 
     def _flush_stream(self, key: str) -> None:
-        """Hand buffered rows to the OS; fsync every ``fsync_every_rows`` rows.
+        """Hand buffered rows to the OS and mark the stream for the syncer.
 
-        Durability is unchanged from flushing per row: an fsync still happens
-        each time a stream passes another ``fsync_every_rows`` rows, and rows
-        reach the page cache at the end of every logged event. Caller holds
-        the lock.
+        Caller holds the lock. The fsync itself happens on the syncer thread
+        (or in close()), never here on the reader thread.
         """
         handle = self._handles.get(key)
         if handle is None:
             return
         try:
             handle.flush()
-            count = self._counts[key]
-            if count // self.fsync_every_rows > self._synced_counts[key] // self.fsync_every_rows:
-                self._synced_counts[key] = count
-                try:
-                    os.fsync(handle.fileno())
-                except OSError:
-                    pass
+            self._dirty.add(key)
         except (OSError, ValueError) as exc:
             self._record_write_error(key, exc)
 
@@ -377,6 +442,9 @@ class TelemetryLogger:
             self._open_unknown_locked(self._union_header(self._unknown_pending))
 
     def close(self) -> None:
+        self._sync_stop.set()
+        if self._sync_thread is not None and self._sync_thread is not threading.current_thread():
+            self._sync_thread.join(timeout=5.0)
         try:
             self._flush_unknown_pending()
             if self._last_decoded:
@@ -386,7 +454,25 @@ class TelemetryLogger:
             for key, path in self.paths.items():
                 self.note(f"{key}={path}")
         finally:
+            # Journey finalisation: force every stream and the summary files
+            # onto the card before the handles close (D1).
             with self._lock:
+                for handle in self._handles.values():
+                    try:
+                        handle.flush()
+                    except (OSError, ValueError):
+                        pass
+            self.sync_now(all_streams=True)
+            for key in ("final", "unknown_report"):
+                path = self.paths.get(key)
+                if path is not None and path.exists():
+                    try:
+                        with open(path, "ab") as handle:
+                            os.fsync(handle.fileno())
+                            self.fsync_count += 1
+                    except OSError:
+                        pass
+            with self._sync_lock, self._lock:
                 self._closed = True
                 for handle in list(self._handles.values()):
                     try:
@@ -395,6 +481,7 @@ class TelemetryLogger:
                         pass
                 self._handles.clear()
                 self._writers.clear()
+            _fsync_directory(self.log_dir)
             with _cleanup_lock:
                 _active_session_ids.discard(self._session_id)
             self._session_id = ""

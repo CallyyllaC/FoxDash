@@ -72,7 +72,7 @@ def main() -> int:
     sys.modules["smbus2"] = fake_module
 
     shutil.rmtree(LOGS, ignore_errors=True)
-    logger = TelemetryLogger(LOGS, fsync_every_rows=1)
+    logger = TelemetryLogger(LOGS)
     logger.start(source_name="smoke")
     controller = I2cController(logger.log_environment, bus_number=11, address=0x23, poll_interval_s=0.2, filter_tau_s=0.4)
     controller.start()
