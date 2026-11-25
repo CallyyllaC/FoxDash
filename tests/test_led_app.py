@@ -74,3 +74,38 @@ class LedFrameMapperCalibrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LedWorkerTargetCacheTests(unittest.TestCase):
+    """P2: the 50 Hz worker renders a target once per published state."""
+
+    def test_render_runs_once_per_state_and_again_after_publish(self) -> None:
+        from foxdash_lite.led_app import LedApp
+        from foxdash_lite.state_store import DashboardStateStore
+
+        store = DashboardStateStore(source_name="test")
+        store.publish_telemetry(TelemetrySnapshot(timestamp="a", sample=1, telemetryValid=True,
+                                                  efficiencyScore=80.0, moodScore=70.0, guidanceCorrection=0.2))
+        led = LedApp(store)
+        calls = []
+        original = led._mapper.render
+        led._mapper.render = lambda state, now: calls.append(state) or original(state, now=now)
+        first = [led._target_for(store.latest()) for _ in range(10)]
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(all(item is first[0] for item in first))
+        store.publish_telemetry(TelemetrySnapshot(timestamp="b", sample=2, telemetryValid=True,
+                                                  efficiencyScore=50.0, moodScore=70.0, guidanceCorrection=0.2))
+        second = led._target_for(store.latest())
+        self.assertEqual(len(calls), 2)
+        self.assertNotEqual(second.frame, first[0].frame)
+
+    def test_easing_converges_to_target_bytes(self) -> None:
+        from foxdash_lite.led_app import LedApp, LedRender
+        from foxdash_lite.state_store import DashboardStateStore
+
+        led = LedApp(DashboardStateStore(source_name="test"))
+        target = LedRender(((10, 20, 30, 40),) * 24, 0.5, mode="normal")
+        for _ in range(200):
+            frame, brightness = led._animate_toward(target, 0.02)
+        self.assertEqual(frame, target.frame)
+        self.assertAlmostEqual(brightness, 0.5, places=6)

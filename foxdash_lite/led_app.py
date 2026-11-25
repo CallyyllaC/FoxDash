@@ -117,6 +117,10 @@ def _lerp_float(first: FloatPixel, second: RGBW | FloatPixel, amount: float) -> 
     return tuple(a + ((float(b) - a) * amount) for a, b in zip(first, second))  # type: ignore[return-value]
 
 
+def _channel_byte(channel: float) -> int:
+    return max(0, min(255, int(round(channel))))
+
+
 def _frame_to_float(frame: Frame) -> FloatFrame:
     return tuple(tuple(float(channel) for channel in pixel) for pixel in frame)  # type: ignore[return-value]
 
@@ -311,6 +315,8 @@ class LedApp:
         self._next_full_resync_at = 0.0
         self._needs_connect_clear = False
         self._current_frame: FloatFrame | None = None
+        self._target_state: DashboardState | None = None
+        self._target: LedRender | None = None
         self._current_brightness = 0.0
         self._last_tick_at: float | None = None
         self._last_sent: tuple[Frame, float] | None = None
@@ -328,7 +334,7 @@ class LedApp:
             now = time.monotonic()
             delta_s = frame_period if self._last_tick_at is None else min(0.25, max(0.0, now - self._last_tick_at))
             self._last_tick_at = now
-            target = self._mapper.render(self._store.latest(), now=now)
+            target = self._target_for(self._store.latest())
             frame, brightness = self._animate_toward(target, delta_s)
 
             if not self._ensure_connected(now):
@@ -361,17 +367,45 @@ class LedApp:
             if index + 1 < CONNECT_CLEAR_FRAMES:
                 time.sleep(CONNECT_CLEAR_GAP_S)
 
+    def _target_for(self, state: DashboardState) -> LedRender:
+        """Mapper output for ``state``, reused while the state is unchanged.
+
+        ``LedFrameMapper.render`` is a pure function of the published state
+        (``now`` is unused), and the store publishes a new immutable state
+        object for every change, so identity is an exact cache key. Inputs
+        change ~1-3 times a second; the worker ticks 50 times a second.
+        """
+        if state is not self._target_state or self._target is None:
+            self._target = self._mapper.render(state, now=time.monotonic())
+            self._target_state = state
+        return self._target
+
     def _animate_toward(self, target: LedRender, delta_s: float) -> tuple[Frame, float]:
         if self._current_frame is None:
             self._current_frame = _frame_to_float((BLACK,) * self._mapper.led_count)
             self._current_brightness = 0.0
         tau = REGEN_TRANSITION_TAU_S if target.mode == "regen" or self._previous_mode == "regen" else NORMAL_TRANSITION_TAU_S
-        frame_alpha = _ema_alpha(delta_s, tau)
+        frame_alpha = _clamp(_ema_alpha(delta_s, tau))
         brightness_alpha = _ema_alpha(delta_s, BRIGHTNESS_TRANSITION_TAU_S)
-        self._current_frame = tuple(_lerp_float(current, desired, frame_alpha) for current, desired in zip(self._current_frame, target.frame))
+        # Same per-channel arithmetic as _lerp_float, without per-pixel calls
+        # and generator objects (this runs 50 times a second on a Pi Zero).
+        current_frame = self._current_frame
+        eased = tuple(
+            (
+                current[0] + ((desired[0] - current[0]) * frame_alpha),
+                current[1] + ((desired[1] - current[1]) * frame_alpha),
+                current[2] + ((desired[2] - current[2]) * frame_alpha),
+                current[3] + ((desired[3] - current[3]) * frame_alpha),
+            )
+            for current, desired in zip(current_frame, target.frame)
+        )
+        self._current_frame = eased  # type: ignore[assignment]
         self._current_brightness += (target.brightness - self._current_brightness) * brightness_alpha
         self._previous_mode = target.mode
-        frame = tuple(tuple(max(0, min(255, int(round(channel)))) for channel in pixel) for pixel in self._current_frame)
+        frame = tuple(
+            (_channel_byte(r), _channel_byte(g), _channel_byte(b), _channel_byte(w))
+            for r, g, b, w in eased
+        )
         return frame, _clamp(self._current_brightness)
 
     def _ensure_connected(self, now: float) -> bool:
