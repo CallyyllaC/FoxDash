@@ -41,9 +41,6 @@ class Confidence:
     PROVISIONAL = "provisional"
     CANDIDATE = "candidate"
     UNKNOWN = "unknown"
-    # A previous interpretation contradicted by the recorded data. The bytes
-    # are still decoded and logged for evidence, but must not drive the UI.
-    REJECTED = "rejected"
 
 
 REGEN_STATUS_MAP = {
@@ -139,7 +136,7 @@ FIELD_MAP: List[FieldDef] = [
     FieldDef("EGRCoolerBypassRepeat", "21CA8001", 25, 1, "u8", unit="%", confidence=Confidence.CANDIDATE, fap_label="EGR cooler bypass repeat", description="Unresolved; remained zero throughout the captured dataset."),
     # Corrected adjacent-pair candidate from the Diagbox/forum air-mixer electrovalve line.
     # Literal AG:AF from the forum table is suspicious; AH:AI / offset 33 behaved plausibly in our logs.
-    FieldDef("AirMixerElectrovalve", "21CA8001", 33, 2, "u16be", scale=0.1, add=-100.0, unit="%", confidence=Confidence.REJECTED, fap_label="Air mixer electrovalve (rejected)", description="Interpretation rejected: no relationship with air-mixer target or feedback over 127k polls; reads about -9 % with the mixer at 0. Meaning unknown (WP2 2026-11-25, docs/review/ecu-parameter-catalogue.md CA33)."),
+    FieldDef("AirMixerElectrovalve", "21CA8001", 33, 2, "u16be", scale=0.1, add=-100.0, unit="%", confidence=Confidence.CANDIDATE, fap_label="Air mixer electrovalve", description="Follows the air-mixer command: rest 948-955 raw with the mixer at 0, median 1036/1092/1155 raw at 1-29/30-69/70-100 % command (r 0.75). The x0.1-100 % scale is unverified (WP2 2026-11-25, docs/review/ecu-parameter-catalogue.md CA33)."),
     FieldDef("ExternalTemp", "21CA8001", 32, 1, "u8", add=-50.0, unit="°C", fap_label="ExternalTemp"),
     FieldDef("TurboValve", "21CA8001", 35, 1, "u8", unit="%", confidence=Confidence.CANDIDATE, fap_label="TurboValve", description="Separate unresolved turbo-control signal; not established as vane target or feedback."),
     FieldDef("AirMassTarget", "21CA8001", 37, 2, "u16be", unit="mg/imp", confidence=Confidence.CONFIRMED, fap_label="Air mass target"),
@@ -155,7 +152,7 @@ FIELD_MAP: List[FieldDef] = [
     FieldDef("O2SensorSignal_mV", "21CB8001", 7, 2, "u16be", unit="mV", confidence=Confidence.CONFIRMED, fap_label="Oxygen sensor signal", description="Raw oxygen-sensor signal, monotonic with lambda (rank correlation 0.99); the millivolt unit is unverified (WP2 2026-11-25, docs/review/ecu-parameter-catalogue.md CB07)."),
     FieldDef("FAPsoot", "21CB8001", 9, 2, "u16be", scale=0.001, fap_label="FAPsoot", description="Soot-load estimate: falls to 0 during both recorded regenerations and falls on long fast drives (passive burn). Relative behaviour is reliable; the 0.001 g scale is unverified (WP2 2026-11-25, docs/review/ecu-parameter-catalogue.md CB09)."),
     FieldDef("FAPcinder", "21CB8001", 11, 1, "u8", fap_label="FAPcinder", description="Ash (cendres) index: 91 to 93 over 2,350 km, never decreasing; unit unknown (WP2 2026-11-25, docs/review/ecu-parameter-catalogue.md CB11)."),
-    FieldDef("FAPlifeLeft", "21CB8001", 12, 3, "u24be", scale=KM_TO_MILES, unit="mi", fap_label="FAPlifeLeft", description="Remaining DPF distance in km (8 km steps): fell 2,432 km while the distance counter rose 2,352 km; updated in blocks, not continuously (WP2 2026-11-25, docs/review/ecu-parameter-catalogue.md CB12)."),
+    FieldDef("FAPlifeLeft", "21CB8001", 12, 3, "u24be", scale=KM_TO_MILES, unit="mi", fap_label="FAPlifeLeft", description="Remaining DPF distance estimate in km: fell 2,432 km while the distance counter rose 2,352 km, but only in steps of -120 and +8, so it is a periodically recomputed estimate rather than a countdown (WP2 2026-11-25, docs/review/ecu-parameter-catalogue.md CB12)."),
     FieldDef("FAPDiffPressure", "21CB8001", 15, 2, "u16be", unit="mbar", fap_label="FAPpressure"),
     FieldDef("FAPAdditiveVol", "21CB8001", 17, 2, "u16be", unit="mL", fap_label="FAPAdditiveVol", description="Additive reference quantity, constant 940. FAPAdditiveRemain + FAPdeposits equals it in every recorded poll (WP2 2026-11-25, docs/review/ecu-parameter-catalogue.md CB17)."),
     FieldDef("FAPAdditiveRemain", "21CB8001", 19, 2, "u16be", unit="mL", fap_label="FAPAdditiveRemain", description="ECU estimate, not a level measurement: equals FAPAdditiveVol - FAPdeposits exactly; falls about 4.7 per 1,000 km (WP2 2026-11-25, docs/review/ecu-parameter-catalogue.md CB19)."),
@@ -167,7 +164,7 @@ FIELD_MAP: List[FieldDef] = [
     FieldDef("ActiveRegeneration", "21CB8001", 27, 1, "equals", confidence=Confidence.CONFIRMED, fap_label="Active DPF regeneration", equals_value=0x1C, description="True only when RegenStatusABRaw equals 0x1C exactly."),
     FieldDef("PowerConsumersRegenAuth", "21CB8001", 27, 1, "bitmask", mask=0x60, any_mask=True, confidence=Confidence.CANDIDATE, fap_label="Power consumers / regen auth bits5&6"),
     FieldDef("LastRegen", "21CB8001", 28, 2, "u16be", scale=KM_TO_MILES, unit="mi", fap_label="LastRegen", description="Km since the last completed regeneration, 1 km steps; tracks integrated speed exactly and resets to 0 as a regeneration ends (WP2 2026-11-25, docs/review/ecu-parameter-catalogue.md CB28)."),
-    FieldDef("Avg10regen", "21CB8001", 30, 2, "u16be", scale=KM_TO_MILES, unit="mi", confidence=Confidence.PROVISIONAL, fap_label="Regeneration interval (Avg10regen)", description="Not a running average: constant 1001 km across two regenerations, both of which began when LastRegen reached 1000 km. Probable regeneration distance setpoint (WP2 2026-11-25, docs/review/ecu-parameter-catalogue.md CB30)."),
+    FieldDef("Avg10regen", "21CB8001", 30, 2, "u16be", scale=KM_TO_MILES, unit="mi", confidence=Confidence.PROVISIONAL, fap_label="Regen interval / average (Avg10regen)", description="Constant 1001 km across two regenerations, both of which began about 0.6 km after LastRegen reached 1000 km. Equals the regeneration interval; an average of past intervals would read the same while every regeneration fires at 1000 km, so the two readings cannot be separated (WP2 2026-11-25, docs/review/ecu-parameter-catalogue.md CB30)."),
     FieldDef("ShortTermRegenCapacity", "21CB8001", 32, 1, "u8", unit="%?", confidence="candidate", fap_label="Short term regen capacity"),
     FieldDef("LongTermRegenCapacity", "21CB8001", 33, 1, "u8", unit="%?", confidence="candidate", fap_label="Long term regen capacity"),
     FieldDef("FAPdistance", "21CB8001", 34, 3, "u24be", scale=KM_TO_MILES, unit="mi", confidence=Confidence.CONFIRMED_IDENTITY, fap_label="Distance counter", description="Distance counter in km with 8 km steps (160,344 to 162,696 km); matches integrated vehicle speed to 1.1 % (WP2 2026-11-25, docs/review/ecu-parameter-catalogue.md CB34)."),
@@ -190,7 +187,7 @@ FIELD_MAP: List[FieldDef] = [
     FieldDef("Supply5V_1", "21CC8001", 16, 2, "u16be", scale=0.001, unit="V", confidence=Confidence.UNKNOWN, fap_label="5V supply 1", description="Exactly 5000 in all 127,599 recorded responses: a nominal or reference value, not a live supply measurement (WP2 2026-11-25, docs/review/ecu-parameter-catalogue.md CC16)."),
     FieldDef("Supply5V_2", "21CC8001", 18, 2, "u16be", scale=0.001, unit="V", confidence=Confidence.UNKNOWN, fap_label="5V supply 2", description="Exactly 5000 in all 127,599 recorded responses: a nominal or reference value, not a live supply measurement (WP2 2026-11-25, docs/review/ecu-parameter-catalogue.md CC16)."),
     FieldDef("Supply5V_3", "21CC8001", 20, 2, "u16be", scale=0.001, unit="V", confidence=Confidence.UNKNOWN, fap_label="5V supply 3", description="Exactly 5000 in all 127,599 recorded responses: a nominal or reference value, not a live supply measurement (WP2 2026-11-25, docs/review/ecu-parameter-catalogue.md CC16)."),
-    FieldDef("FilteredAmbientTemp_C", "21CC8001", 22, 1, "u8", scale=0.25, unit="°C", confidence=Confidence.PROVISIONAL, fap_label="Filtered ambient temperature", description="Strong likely filtered ambient temperature; identity awaits external or controlled confirmation."),
+    FieldDef("FilteredAmbientTemp_C", "21CC8001", 22, 1, "u8", scale=0.25, unit="°C", confidence=Confidence.CANDIDATE, fap_label="Filtered temperature (not ambient)", description="Not ambient: on 90-minute trips with steady 16-18 degC outside air it climbs from 17-18 to 22-23 degC and stays; tracks fuel temperature (r 0.89). Identity unknown (WP2 2026-11-25, docs/review/ecu-parameter-catalogue.md CC22)."),
     FieldDef("OIL", "21CC8001", 23, 1, "bit", bit_index=1, fap_label="OIL"),
     FieldDef("ClutchPedalPosition_pct", "21CC8001", 25, 1, "u8", unit="%", confidence=Confidence.CONFIRMED, fap_label="Clutch pedal position"),
     FieldDef("CoolingThermalStateRaw", "21CC8001", 27, 1, "u8", confidence=Confidence.CONFIRMED_IDENTITY, fap_label="Cooling thermal state raw", diagnostic_format="hex", description="Observed states: 0x01, 0x05, 0x09 and 0x0D; individual meanings remain unresolved."),

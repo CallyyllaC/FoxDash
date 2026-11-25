@@ -64,11 +64,10 @@ class RecordedDecodeTests(unittest.TestCase):
             self.assertEqual(cc[name]["confidence"], Confidence.UNKNOWN)
         self.assertIsNone(cc["AlternatorProgressiveChargeRef"]["value"])  # always 0xFF
 
-    def test_rejected_fields_do_not_feed_the_dashboard(self) -> None:
-        rejected = {f.name for f in FIELD_MAP if f.confidence == Confidence.REJECTED}
-        self.assertEqual(rejected, {"AirMixerElectrovalve"})
+    def test_unidentified_fields_do_not_feed_the_dashboard(self) -> None:
         snapshot_fields = set(DISPLAY_FIELD_NAMES)
-        self.assertNotIn("airMixerElectrovalve", snapshot_fields)
+        for name in ("airMixerElectrovalve", "filteredAmbientTemp_C", "supply5V_1"):
+            self.assertNotIn(name, snapshot_fields)
 
 
 class HeaderFallbackTests(unittest.TestCase):
@@ -96,8 +95,8 @@ class SnapshotLambdaTests(unittest.TestCase):
 class FlowAlertThresholdTests(unittest.TestCase):
     """O2: the alert uses the delivery-score tolerance max(55 mg, 11 %)."""
 
-    def _alert(self, error: float, target: float) -> bool:
-        return FoxDashApp._air_flow_alert(TelemetrySnapshot(timestamp="", sample=0, airFlowError=error, airFlowSetting=target))
+    def _alert(self, error: float, target: float, fuel: float | None = 12.0) -> bool:
+        return FoxDashApp._air_flow_alert(TelemetrySnapshot(timestamp="", sample=0, airFlowError=error, airFlowSetting=target, injFlow=fuel))
 
     def test_normal_tracking_error_is_not_an_alert(self) -> None:
         self.assertFalse(self._alert(40.0, 600.0))   # was an alert at > 20 mg
@@ -110,6 +109,11 @@ class FlowAlertThresholdTests(unittest.TestCase):
 
     def test_missing_error_is_not_an_alert(self) -> None:
         self.assertFalse(self._alert(None, 600.0))
+
+    def test_fuel_cut_is_not_an_alert(self) -> None:
+        # Overrun: the ECU is not regulating air mass to target.
+        self.assertFalse(self._alert(300.0, 600.0, fuel=0.0))
+        self.assertFalse(self._alert(300.0, 600.0, fuel=None))
 
 
 if __name__ == "__main__":

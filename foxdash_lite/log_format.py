@@ -54,7 +54,7 @@ STATUS_ENUMS: dict[str, dict[str, int]] = {
     },
     "ambientLightState": {"unavailable": 0, "starting": 1, "measuring": 2, "error": 3},
     "light_state": {"unavailable": 0, "starting": 1, "measuring": 2, "error": 3},
-    "confidence": {"unknown": 0, "candidate": 1, "provisional": 2, "confirmed_identity": 3, "confirmed": 4, "rejected": 5},
+    "confidence": {"unknown": 0, "candidate": 1, "provisional": 2, "confirmed_identity": 3, "confirmed": 4},
     "classification": {"empty": 0, "static": 1, "rare_change": 2, "moving": 3},
     "known": {"no": 0, "yes": 1},
 }

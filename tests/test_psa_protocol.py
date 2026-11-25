@@ -60,7 +60,9 @@ class PsaProtocolEvidenceTests(unittest.TestCase):
         body[22] = 100
         decoded = decode_body("21CC8001", bytes(body))["FilteredAmbientTemp_C"]
         self.assertEqual(decoded["value"], 25.0)
-        self.assertEqual(decoded["confidence"], Confidence.PROVISIONAL)
+        # WP2: climbs during trips at steady outside air, so not ambient;
+        # back to candidate and to the unknown-byte log.
+        self.assertEqual(decoded["confidence"], Confidence.CANDIDATE)
 
     def test_cooling_fan_status_and_active_relationship(self) -> None:
         inactive = bytearray(8)
@@ -161,7 +163,7 @@ class PsaProtocolEvidenceTests(unittest.TestCase):
         resolved = {
             "21C98001": {4},
             "21CB8001": {7, 8},
-            "21CC8001": {22, 25, 27},
+            "21CC8001": {25, 27},
             "21CD8001": {4, 5, 7},
         }
         bodies = {command: bytes(range(max(offsets) + 2)) for command, offsets in resolved.items()}
@@ -224,6 +226,8 @@ class PsaProtocolEvidenceTests(unittest.TestCase):
         # counter (docs/review/ecu-parameter-catalogue.md).
         confirmed_identity |= {"O2mixture", "FAPdistance"}
         candidate = {
+            "AirMixerElectrovalve",
+            "FilteredAmbientTemp_C",
             "TurboValve",
             "InjCntrlV",
             "O2heating",
@@ -235,7 +239,7 @@ class PsaProtocolEvidenceTests(unittest.TestCase):
         }
         # Constant in every recorded response, so not live measurements.
         unknown = {"Supply5V_1", "Supply5V_2", "Supply5V_3", "AlternatorProgressiveChargeRef"}
-        provisional = {"FilteredAmbientTemp_C", "EngineFuellingMode", "Avg10regen", "FAPdeposits"}
+        provisional = {"EngineFuellingMode", "Avg10regen", "FAPdeposits"}
         by_name = {item.name: item for item in FIELD_MAP}
         for name in confirmed:
             self.assertEqual(by_name[name].confidence, Confidence.CONFIRMED, name)
@@ -247,8 +251,6 @@ class PsaProtocolEvidenceTests(unittest.TestCase):
             self.assertEqual(by_name[name].confidence, Confidence.CANDIDATE, name)
         for name in unknown:
             self.assertEqual(by_name[name].confidence, Confidence.UNKNOWN, name)
-        # Contradicted by the data: kept for evidence, not for display.
-        self.assertEqual(by_name["AirMixerElectrovalve"].confidence, Confidence.REJECTED)
 
 
 if __name__ == "__main__":

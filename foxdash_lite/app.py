@@ -368,8 +368,11 @@ class FoxDashApp(App[None]):
 
     # Air-mass tracking tolerance shared with the calibrated delivery score
     # (telemetry_calibration.score_flow_efficiency): max(55 mg, 11 % of
-    # target). The former fixed 20 mg sat at the median normal tracking error
-    # (16 mg over 127k recorded polls) and lit the card in 43 % of driving.
+    # target), applied only while fuel is injected. Over 127k recorded polls
+    # the former fixed 20 mg sat at the median normal tracking error (16 mg)
+    # and lit the card in 43 % of driving; during overrun fuel cut the air
+    # target is not being regulated and 62 % of those polls exceeded even the
+    # tolerance. Together: 11 % of driving.
     AIR_FLOW_ALERT_MIN_MG = 55.0
     AIR_FLOW_ALERT_FRACTION = 0.11
 
@@ -378,6 +381,8 @@ class FoxDashApp(App[None]):
         error = s.airFlowError
         if not isinstance(error, (int, float)):
             return False
+        if not (isinstance(s.injFlow, (int, float)) and s.injFlow > 0.0):
+            return False  # fuel cut or unknown: air-mass control is not active
         target = s.airFlowSetting if isinstance(s.airFlowSetting, (int, float)) else 0.0
         allowed = max(cls.AIR_FLOW_ALERT_MIN_MG, abs(float(target)) * cls.AIR_FLOW_ALERT_FRACTION)
         return abs(float(error)) > allowed
