@@ -156,9 +156,11 @@ def main() -> int:
     remain = u16(cb, 19)
     dosed = u16(cb, 21)
     vol = u16(cb, 17)
-    order = np.argsort(t, kind="stable")
+    # The Pi clock is restored to an old time at each boot, so timestamps are
+    # only valid within one capture: order across captures by odometer.
+    order = np.argsort(odo, kind="stable")
     slow = []
-    for c in sorted(np.unique(cap), key=lambda c: t[cap == c][0]):
+    for c in sorted(np.unique(cap), key=lambda c: odo[cap == c][0]):
         mm = cap == c
         if mm.sum() < 200 or "mapped_engine" in captures[c]:
             continue
@@ -169,7 +171,17 @@ def main() -> int:
                      "ash": [int(cb[i0, 11]), int(cb[i1, 11])]})
     out["slow"] = slow
     out["additive_identity_all_polls"] = bool(np.all(remain + dosed == vol))
-    out["life_vs_distance"] = {"life_drop": int(life[order][0] - life[order][-1]), "distance": int(odo[order][-1] - odo[order][0])}
+    out["life_vs_distance"] = {"life_drop": int(life[order][0] - life[order][-1]), "distance": int(odo[order][-1] - odo[order][0]),
+                               "steps": {int(k): int(v) for k, v in zip(*np.unique(np.diff(life[order])[np.diff(life[order]) != 0], return_counts=True))}}
+    # Regeneration history implied by odometer - km since last regen.
+    implied = np.unique(odo - last)
+    clusters = []
+    for v in implied:
+        if not clusters or v - clusters[-1][-1] > 50:
+            clusters.append([v])
+        else:
+            clusters[-1].append(v)
+    out["implied_regen_odometer"] = [int(np.median(c)) for c in clusters]
 
     # --- Constants -------------------------------------------------------------
     consts = {}
@@ -207,6 +219,19 @@ def main() -> int:
         "hist": hist.tolist(), "edges": edges.tolist(),
         "alert_share_20mg": rnd((np.abs(err[drive]) > 20).mean()),
         "alert_share_tolerance": rnd((np.abs(err[drive]) > np.maximum(55.0, 0.11 * np.abs(air_t[drive]))).mean()),
+    }
+    tol = np.abs(err) > np.maximum(55.0, 0.11 * np.abs(air_t))
+    fuelled = fuel > 0.05
+    out["air_tracking"].update({
+        "tolerance_share_in_fuel_cut": rnd(tol[drive & ~fuelled].mean()),
+        "tolerance_share_fuelled": rnd(tol[drive & fuelled].mean()),
+        "alert_share_tolerance_fuel_gated": rnd((tol & fuelled)[drive].mean()),
+    })
+    mix = u16(ca, 33).astype(float)
+    cmd = ca[:, 16]
+    out["air_mixer_word"] = {
+        "r_target": rnd(np.corrcoef(mix, cmd)[0, 1]), "rest_median": rnd(np.median(mix[cmd == 0]), 0),
+        "by_command": {f"{lo}-{hi - 1}": rnd(np.median(mix[(cmd >= lo) & (cmd < hi)]), 0) for lo, hi in ((1, 30), (30, 70), (70, 101))},
     }
 
     # --- Temperatures at session start ----------------------------------------
