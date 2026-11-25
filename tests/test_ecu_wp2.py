@@ -116,5 +116,30 @@ class FlowAlertThresholdTests(unittest.TestCase):
         self.assertFalse(self._alert(300.0, 600.0, fuel=None))
 
 
+class FuelCutGuidanceTests(unittest.TestCase):
+    """Score review: no 'shift up' economy cue while the engine burns no fuel."""
+
+    def _guidance(self, fuel):
+        from foxdash_lite.telemetry_calibration import derive_guidance
+
+        snapshot = TelemetrySnapshot(timestamp="", sample=0, telemetryValid=True, scoreConfidence=100.0, rpm=3000.0,
+                                     speed_mph=50.0, gear="4", drivingState="engine-braking", injFlow=fuel)
+        return derive_guidance(snapshot, 0.0)
+
+    def test_fuel_cut_engine_braking_is_neutral(self) -> None:
+        self.assertEqual(self._guidance(0.0), (0.0, "fuel_cut_overrun"))
+
+    def test_fuelled_engine_braking_keeps_lower_rpm_guidance(self) -> None:
+        correction, reason = self._guidance(4.0)
+        self.assertLess(correction, 0.0)
+        self.assertEqual(reason, "engine_braking")
+
+    def test_fuel_cut_cue_is_the_good_lift_tip(self) -> None:
+        app = FoxDashApp(state_store=__import__("foxdash_lite.state_store", fromlist=["x"]).DashboardStateStore())
+        snapshot = TelemetrySnapshot(timestamp="", sample=0, obdConnection="live", telemetryValid=True,
+                                     thermalState="normal", drivingState="engine-braking", guidanceReason="fuel_cut_overrun")
+        self.assertEqual(app._feedback(snapshot), ("coasting", "good"))
+
+
 if __name__ == "__main__":
     unittest.main()

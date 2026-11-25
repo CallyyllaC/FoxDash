@@ -17,6 +17,9 @@ from .telemetry_engine import TelemetryEngine, clamp, gear_number, low_rpm_thres
 
 
 MOOD_STATE_DWELL_S = 1.0
+# Injected quantity at or below this is overrun fuel cut (0.1 mg/stroke
+# resolution; lambda saturates at 8.000 in 95 % of such polls).
+FUEL_CUT_MG = 0.05
 MOOD_UP_HYSTERESIS = 1.0
 MOOD_DOWN_HYSTERESIS = 2.0
 
@@ -311,6 +314,14 @@ def derive_guidance(snapshot: TelemetrySnapshot, engine_demand: float) -> tuple[
     if state == "coasting":
         return 0.0, "coasting_ok"
     if state == "engine-braking":
+        # Overrun fuel cut: no fuel is burned at any rpm, so "fewer revs" is
+        # not economy advice (WP2 score review: 798 of 803 lower-rpm cues in
+        # engine braking were during fuel cut). Engine braking with fuel
+        # still injected keeps the original guidance; high-rpm mechanical
+        # strain is still scored by score_strain.
+        injected = _value(snapshot, "injFlow")
+        if injected is not None and injected <= FUEL_CUT_MG:
+            return 0.0, "fuel_cut_overrun"
         if rpm <= 2200.0:
             return 0.0, "engine_braking"
         return -min(0.65, (rpm - 2200.0) / 1800.0), "engine_braking"

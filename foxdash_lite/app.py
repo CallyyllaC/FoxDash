@@ -902,7 +902,7 @@ class FoxDashApp(App[None]):
             return "cold", "caution"
         if guidance in {"high_rpm_low_gear", "high_rpm_low_load", "engine_braking"}:
             return "high_rpm", "caution"
-        if guidance == "coasting_ok":
+        if guidance in {"coasting_ok", "fuel_cut_overrun"}:
             return "coasting", "good"
         if (isinstance(s.efficiencyScore, (int, float)) and s.efficiencyScore >= 78 and
                 isinstance(s.moodScore, (int, float)) and s.moodScore >= 72):
