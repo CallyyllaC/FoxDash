@@ -1,0 +1,48 @@
+[
+ {
+  "name": "cruise",
+  "title": "Steady motorway cruise",
+  "capture": "regen",
+  "index": 555
+ },
+ {
+  "name": "accel",
+  "title": "Hard acceleration (boost behind request)",
+  "capture": "regen",
+  "index": 707
+ },
+ {
+  "name": "overrun",
+  "title": "Deceleration on fuel cut",
+  "capture": "regen",
+  "index": 339
+ },
+ {
+  "name": "regen",
+  "title": "Active DPF regeneration",
+  "capture": "regen",
+  "index": 1483
+ },
+ {
+  "name": "cold_idle",
+  "title": "Cold start, idling",
+  "capture": "cold",
+  "index": 12
+ },
+ {
+  "name": "unavailable",
+  "title": "21CC8001 not answering (gear/pedal missing)",
+  "capture": "regen",
+  "index": 555,
+  "drop": [
+   "21CC8001"
+  ]
+ },
+ {
+  "name": "power",
+  "title": "External power lost: shutdown countdown",
+  "capture": "regen",
+  "index": 555,
+  "power": "pending"
+ }
+]
