@@ -73,7 +73,42 @@ class BenchApp(FoxDashApp):
         return None
 
 
-async def drive(snapshots, *, ticks_per_poll: int, mode: str, debug: bool):
+def _instrument(timings: dict[str, float]):
+    """Accumulate wall time spent in refresh_dashboard and screen compositing.
+
+    Both run synchronously on the UI thread, so perf_counter around them is
+    a fine-grained CPU proxy (Windows thread_time ticks in 15.6 ms steps).
+    """
+    from textual._compositor import Compositor
+    from textual.visual import Visual
+
+    originals = []
+
+    def wrap(owner, name, bucket):
+        original = getattr(owner, name)
+        originals.append((owner, name, original))
+
+        def timed(*args, **kwargs):
+            start = time.perf_counter()
+            try:
+                return original(*args, **kwargs)
+            finally:
+                timings[bucket] = timings.get(bucket, 0.0) + time.perf_counter() - start
+                timings[bucket + "_calls"] = timings.get(bucket + "_calls", 0) + 1
+
+        setattr(owner, name, staticmethod(timed) if isinstance(owner.__dict__.get(name), staticmethod) else timed)
+
+    wrap(Compositor, "render_update", "composite")
+    wrap(Visual, "to_strips", "to_strips")
+
+    def restore():
+        for owner, name, original in originals:
+            setattr(owner, name, original)
+
+    return restore
+
+
+async def drive(snapshots, *, ticks_per_poll: int, mode: str, debug: bool, timings: dict[str, float] | None = None):
     clock = FakeClock()
     real_time = app_module.time
     app_module.time = clock  # type: ignore[assignment]
@@ -91,7 +126,10 @@ async def drive(snapshots, *, ticks_per_poll: int, mode: str, debug: bool):
                 for _ in range(ticks_per_poll):
                     clock.now += 0.1
                     start = time.thread_time()
+                    refresh_start = time.perf_counter()
                     app.refresh_dashboard()
+                    if timings is not None:
+                        timings["refresh"] = timings.get("refresh", 0.0) + time.perf_counter() - refresh_start
                     await pilot.pause()
                     per_tick_cpu.append(time.thread_time() - start)
                     if mode == "hash":
@@ -113,7 +151,13 @@ def main() -> int:
     args = parser.parse_args()
 
     snapshots = build_snapshots(args.capture, args.polls)
-    cpu, hashes = asyncio.run(drive(snapshots, ticks_per_poll=args.ticks_per_poll, mode=args.mode, debug=args.debug))
+    timings: dict[str, float] = {}
+    restore = _instrument(timings) if args.mode == "measure" else (lambda: None)
+    try:
+        cpu, hashes = asyncio.run(drive(snapshots, ticks_per_poll=args.ticks_per_poll, mode=args.mode, debug=args.debug,
+                                        timings=timings if args.mode == "measure" else None))
+    finally:
+        restore()
     ordered = sorted(cpu)
     report = {
         "capture": Path(args.capture).name,
@@ -124,6 +168,13 @@ def main() -> int:
         "cpu_ms_per_tick_median": 1000.0 * ordered[len(ordered) // 2] if ordered else None,
         "cpu_ms_per_tick_p95": 1000.0 * ordered[int(len(ordered) * 0.95)] if ordered else None,
     }
+    if timings:
+        ticks = max(1, len(cpu))
+        report["refresh_ms_per_tick"] = 1000.0 * timings.get("refresh", 0.0) / ticks
+        report["composite_ms_per_tick"] = 1000.0 * timings.get("composite", 0.0) / ticks
+        report["to_strips_ms_per_tick"] = 1000.0 * timings.get("to_strips", 0.0) / ticks
+        report["to_strips_calls_per_tick"] = timings.get("to_strips_calls", 0) / ticks
+        report["ui_thread_ms_per_tick"] = report["refresh_ms_per_tick"] + report["composite_ms_per_tick"]
     if args.mode == "hash":
         report["frames_sha256"] = hashlib.sha256("".join(hashes).encode()).hexdigest()
     print(json.dumps(report, indent=2))
