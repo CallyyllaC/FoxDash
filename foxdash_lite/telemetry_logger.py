@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import contextlib
 import csv
 import datetime as dt
 import json
 import os
 import threading
-from dataclasses import asdict
+from dataclasses import asdict, fields
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +23,7 @@ from .psa_protocol import (
 )
 from .log_archive import CleanupSummary, cleanup_completed_journeys, safe_session_id
 from .log_format import CompactDictWriter, status_schema
-from .runtime_types import ConnectionAttemptEvent, EnvironmentSnapshot, PsaPollResult
+from .runtime_types import ConnectionAttemptEvent, EnvironmentSnapshot, PsaPollResult, RawObdEvent
 from .session_identity import session_sequence_from_id
 from .telemetry import DISPLAY_FIELD_NAMES, TelemetrySnapshot
 
@@ -33,6 +34,15 @@ def _session_stamp() -> str:
 
 _cleanup_lock = threading.Lock()
 _active_session_ids: set[str] = set()
+
+
+def _row_of(obj: Any, names: tuple[str, ...]) -> dict[str, Any]:
+    """Shallow ``asdict`` for flat dataclasses (``asdict`` deep-copies)."""
+    return {name: getattr(obj, name) for name in names}
+
+
+_RAW_EVENT_FIELDS = tuple(field.name for field in fields(RawObdEvent))
+_SNAPSHOT_FIELDS = tuple(field.name for field in fields(TelemetrySnapshot))
 
 
 ENVIRONMENT_COLUMNS = [
@@ -61,6 +71,8 @@ class TelemetryLogger:
         self._session_id = ""
         self._cleanup_thread: threading.Thread | None = None
         self.write_errors: dict[str, int] = {}
+        self._synced_counts: dict[str, int] = {}
+        self._batch_state = threading.local()
         self._closed = False
         self._unknown_pending: list[dict[str, Any]] = []
         self._unknown_header_set: set[str] = set()
@@ -146,12 +158,16 @@ class TelemetryLogger:
         self.note(summary.to_log_line())
 
     def _open_csv(self, key: str, fields: list[str]) -> None:
-        handle = open(self.paths[key], "w", newline="", encoding="utf-8", buffering=1)
+        # Block-buffered: rows reach the OS once per logged event (one poll,
+        # one snapshot), not once per row. See _write/_batch.
+        handle = open(self.paths[key], "w", newline="", encoding="utf-8")
         writer = CompactDictWriter(handle, fieldnames=fields, extrasaction="ignore")
         writer.writeheader()
+        handle.flush()
         self._handles[key] = handle
         self._writers[key] = writer
         self._counts[key] = 0
+        self._synced_counts[key] = 0
 
     def _write(self, key: str, row: dict[str, Any]) -> None:
         # OBD and I²C have separate worker threads. Serialising file writes
@@ -162,20 +178,57 @@ class TelemetryLogger:
             if writer is None:
                 # Closed (shutdown raced a worker) or never opened.
                 return
-            handle = self._handles[key]
             try:
                 writer.writerow(row)
                 self._counts[key] += 1
-                handle.flush()
-                if self._counts[key] % self.fsync_every_rows == 0:
-                    try:
-                        os.fsync(handle.fileno())
-                    except OSError:
-                        pass
             except (OSError, ValueError) as exc:
                 # One failing stream (e.g. a full SD card) must not stop the
                 # other streams of the same poll from being attempted.
                 self._record_write_error(key, exc)
+                return
+            batch = getattr(self._batch_state, "keys", None)
+            if batch is not None:
+                batch.add(key)
+            else:
+                self._flush_stream(key)
+
+    def _flush_stream(self, key: str) -> None:
+        """Hand buffered rows to the OS; fsync every ``fsync_every_rows`` rows.
+
+        Durability is unchanged from flushing per row: an fsync still happens
+        each time a stream passes another ``fsync_every_rows`` rows, and rows
+        reach the page cache at the end of every logged event. Caller holds
+        the lock.
+        """
+        handle = self._handles.get(key)
+        if handle is None:
+            return
+        try:
+            handle.flush()
+            count = self._counts[key]
+            if count // self.fsync_every_rows > self._synced_counts[key] // self.fsync_every_rows:
+                self._synced_counts[key] = count
+                try:
+                    os.fsync(handle.fileno())
+                except OSError:
+                    pass
+        except (OSError, ValueError) as exc:
+            self._record_write_error(key, exc)
+
+    @contextlib.contextmanager
+    def _batch(self):
+        """Group the rows of one event so each stream is flushed once."""
+        if getattr(self._batch_state, "keys", None) is not None:
+            yield
+            return
+        self._batch_state.keys = set()
+        try:
+            yield
+        finally:
+            keys, self._batch_state.keys = self._batch_state.keys, None
+            with self._lock:
+                for key in keys:
+                    self._flush_stream(key)
 
     def _record_write_error(self, key: str, exc: BaseException) -> None:
         count = self.write_errors.get(key, 0) + 1
@@ -200,8 +253,12 @@ class TelemetryLogger:
     def log_poll_result(self, result: PsaPollResult) -> None:
         if "raw" not in self._writers:
             return
+        with self._batch():
+            self._log_poll_result(result)
+
+    def _log_poll_result(self, result: PsaPollResult) -> None:
         for event in result.raw_events:
-            self._write("raw", asdict(event))
+            self._write("raw", _row_of(event, _RAW_EVENT_FIELDS))
         if not result.decoded_by_command:
             return
 
@@ -279,7 +336,7 @@ class TelemetryLogger:
 
     def log_snapshot(self, snapshot: TelemetrySnapshot) -> None:
         if "ui" in self._writers:
-            self._write("ui", asdict(snapshot))
+            self._write("ui", _row_of(snapshot, _SNAPSHOT_FIELDS))
 
     def log_environment(self, environment: EnvironmentSnapshot) -> None:
         if "ambient" in self._writers:

@@ -139,5 +139,30 @@ class UnknownHeaderTests(unittest.TestCase):
         self.assertTrue(any(name.startswith("21CC8001_b") for name in header))
 
 
+class LoggerBatchingTests(unittest.TestCase):
+    """P1: rows are batched per event but still reach the OS when it ends."""
+
+    def test_poll_rows_are_on_disk_when_log_poll_result_returns(self) -> None:
+        from unittest import mock
+        import foxdash_lite.telemetry_logger as logger_module
+
+        with tempfile.TemporaryDirectory() as tmp:
+            logger = TelemetryLogger(tmp, fsync_every_rows=4)
+            logger.start(source_name="test", session_id="S00000001-20260101_000000-aaaaaa")
+            logger._cleanup_thread.join()
+            with mock.patch.object(logger_module.os, "fsync") as fsync:
+                logger.log_poll_result(_poll(1, BODIES))
+                # Read through a separate handle while the logger is still open.
+                with open(logger.paths["raw"], encoding="utf-8") as handle:
+                    self.assertEqual(len(list(csv.DictReader(handle))), len(POLLED))
+                with open(logger.paths["decoded"], encoding="utf-8") as handle:
+                    self.assertEqual(len(list(csv.DictReader(handle))), 1)
+                # raw passed 4 rows (5 written) -> exactly one fsync for it.
+                synced = [call.args[0] for call in fsync.call_args_list]
+                self.assertIn(logger._handles["raw"].fileno(), synced)
+                self.assertNotIn(logger._handles["decoded"].fileno(), synced)
+            logger.close()
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -3,6 +3,7 @@ from __future__ import annotations
 """Compact, portable serialisation used by every FoxDash text log."""
 
 import csv
+import functools
 import math
 from typing import Any, Iterable, Mapping, TextIO
 
@@ -81,7 +82,10 @@ def expand_compact_row(row: Mapping[str, Any]) -> dict[str, Any]:
     return {name: decode_status(name, value) for name, value in row.items()}
 
 
+@functools.lru_cache(maxsize=1024)
 def decimal_places_for(field_name: str) -> int:
+    # Pure function of the column name; cached because every logged float
+    # asks it (~200k times per 1,000 polls).
     if field_name in FIELD_DECIMAL_PLACES:
         return FIELD_DECIMAL_PLACES[field_name]
     lowered = field_name.lower()
@@ -96,8 +100,25 @@ def decimal_places_for(field_name: str) -> int:
     return 6
 
 
+_INFINITIES = (math.inf, -math.inf)
+
+
 def compact_value(value: Any, *, field_name: str = "") -> Any:
     """Return a CSV-safe scalar without redundant decimal text."""
+    # Exact-type fast paths for the common cases (every logged value passes
+    # through here); results are identical to the general path below.
+    kind = type(value)
+    if kind is float and value == value and value not in _INFINITIES:
+        if value == 0:
+            return "0"
+        rendered = f"{value:.{decimal_places_for(field_name)}f}".rstrip("0").rstrip(".")
+        return "0" if rendered in {"-0", "+0"} else rendered
+    if kind is str:
+        if field_name in STATUS_ENUMS:
+            return STATUS_ENUMS[field_name].get(value, value)
+        return value
+    if kind is int:
+        return str(value)
     if value is None:
         return ""
     if isinstance(value, bool):
