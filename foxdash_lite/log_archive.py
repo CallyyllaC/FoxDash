@@ -19,6 +19,10 @@ from .session_identity import session_sequence_from_id
 
 
 MANIFEST_NAME = "manifest.json"
+# zlib's default. On recorded journeys level 9 took twice the CPU of level 6
+# for archives only ~1.6 % smaller (0.1267 vs 0.1287 of raw size); archiving
+# runs at boot on the Pi alongside the dashboard start-up.
+ARCHIVE_COMPRESS_LEVEL = 6
 MANIFEST_VERSION = 2
 _SESSION_TOKEN = r"(?:\d{8}_\d{6}(?:-[A-Za-z0-9-]+)?|S\d{8}-\d{8}_\d{6}-[A-Za-z0-9-]+)"
 _LOG_NAME = re.compile(rf"^psa_.+_(?P<session>{_SESSION_TOKEN})\.(?:csv|txt|log|json)$")
@@ -222,7 +226,12 @@ def _manifest(journey: JourneyFiles, files: tuple[Path, ...]) -> dict[str, Any]:
 
 
 def verify_archive(path: Path, expected: dict[str, int] | None = None, *, session_id: str | None = None) -> dict[str, Any]:
-    """Read every entry (triggering CRC checks) and validate the manifest."""
+    """Read every entry (triggering CRC checks) and validate the manifest.
+
+    Reading an entry to its end makes ``ZipExtFile`` compare the CRC-32 and
+    raise ``BadZipFile`` on a mismatch, so a separate ``testzip()`` pass
+    (which decompressed everything a second time) adds no protection.
+    """
     with zipfile.ZipFile(path, "r") as archive:
         names = set(archive.namelist())
         if MANIFEST_NAME not in names:
@@ -246,9 +255,6 @@ def verify_archive(path: Path, expected: dict[str, int] | None = None, *, sessio
                     observed += len(chunk)
             if observed != length:
                 raise ValueError(f"archive read length mismatch for {name}")
-        bad_entry = archive.testzip()
-        if bad_entry is not None:
-            raise ValueError(f"archive CRC failure in {bad_entry}")
         return manifest
 
 
@@ -327,7 +333,7 @@ def archive_journey(journey: JourneyFiles, summary: CleanupSummary) -> bool:
             temporary_path,
             "w",
             compression=zipfile.ZIP_DEFLATED,
-            compresslevel=9,
+            compresslevel=ARCHIVE_COMPRESS_LEVEL,
             strict_timestamps=False,
         ) as archive:
             for path in files:
@@ -335,7 +341,7 @@ def archive_journey(journey: JourneyFiles, summary: CleanupSummary) -> bool:
             manifest_info = zipfile.ZipInfo(MANIFEST_NAME, date_time=dt.datetime.now().timetuple()[:6])
             manifest_info.compress_type = zipfile.ZIP_DEFLATED
             manifest_info.flag_bits |= 0x800
-            archive.writestr(manifest_info, manifest_bytes, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+            archive.writestr(manifest_info, manifest_bytes, compress_type=zipfile.ZIP_DEFLATED, compresslevel=ARCHIVE_COMPRESS_LEVEL)
         with temporary_path.open("rb+") as handle:
             os.fsync(handle.fileno())
         verify_archive(temporary_path, expected, session_id=journey.session_id)

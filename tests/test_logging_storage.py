@@ -238,5 +238,29 @@ class LoggingStorageTests(unittest.TestCase):
             self.assertEqual(next(csv.reader(handle))[0], "timestamp")
 
 
+class ArchiveCorruptionDetectionTests(unittest.TestCase):
+    """P4: dropping testzip() must not weaken corruption detection."""
+
+    def test_stored_entry_with_flipped_byte_fails_verification(self) -> None:
+        import json
+        import zipfile
+        from foxdash_lite.log_archive import MANIFEST_NAME, verify_archive
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "journey_test.zip"
+            payload = b"timestamp,sample;" + b"2026-07-03T19:39:02,1;" * 200
+            manifest = {"session_id": "S1", "files": [{"name": "psa_raw_blocks_x.csv", "uncompressed_length": len(payload)}]}
+            with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_STORED) as archive:
+                archive.writestr("psa_raw_blocks_x.csv", payload)
+                archive.writestr(MANIFEST_NAME, json.dumps(manifest))
+            verify_archive(path)  # intact archive verifies
+            data = bytearray(path.read_bytes())
+            offset = data.index(b"2026-07-03T19:39:02,1") + 100
+            data[offset] ^= 0x01
+            path.write_bytes(bytes(data))
+            with self.assertRaises(zipfile.BadZipFile):
+                verify_archive(path)
+
+
 if __name__ == "__main__":
     unittest.main()
