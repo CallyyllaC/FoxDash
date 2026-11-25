@@ -114,7 +114,9 @@ def run_once(polls, *, led_ticks_per_poll: int) -> dict[str, object]:
                 timings["publish"].append(t4 - t3)
                 for _ in range(led_ticks_per_poll):
                     l0 = time.perf_counter_ns()
-                    target = led._mapper.render(store.latest(), now=clock)
+                    state = store.latest()
+                    # Use the worker's own per-state cache where it exists.
+                    target = led._target_for(state) if hasattr(led, "_target_for") else led._mapper.render(state, now=clock)
                     led._animate_toward(target, 0.02)
                     timings["led"].append(time.perf_counter_ns() - l0)
             cpu = time.process_time() - cpu_start
