@@ -31,6 +31,15 @@ CENTRES = (
 
 
 def main() -> int:
+    import importlib.util
+
+    missing = [name for name in ("pandas", "sklearn") if importlib.util.find_spec(name) is None]
+    if missing:
+        # The offline trainer has its own dependencies, deliberately not part
+        # of the dashboard runtime. Say so instead of failing obscurely.
+        print(f"SKIP: offline regime trainer needs {', '.join(missing)}; "
+              "install tools/calibration/requirements.txt into this interpreter to run it.")
+        return 0
     rng = random.Random(807)
     with tempfile.TemporaryDirectory() as temp:
         temp_path = Path(temp)
