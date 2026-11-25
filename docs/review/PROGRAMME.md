@@ -66,6 +66,22 @@ Deferred (with justification).
 | Final code review of the change set | Validated | No high-severity findings; 3 low-severity unknown-log issues fixed in `2cd88da` |
 | Hardware / external validation | Blocked (hardware) | Catalogue V1–V6, `deployment-plan.md` |
 
+## Owner decisions (recorded 2026-11-25)
+
+| ID | Decision | Owner ruling | Status |
+|---|---|---|---|
+| D1 | Log fsync cadence | **Approved:** time-based 5 s fsync, forced sync at finalisation and shutdown, logging failures stay isolated | In progress |
+| D2 | Dashboard colour pulses | **Retain** existing pulses, frequencies and heartbeat; only output-identical optimisations | Closed (no change) |
+| D3 | Bar easing snap within one sub-cell | **Conditional:** only with a measured net gain and indistinguishable visuals | In progress |
+| D4 | Alert persistence | **Rejected:** no persistence, smoothing or hysteresis; immediate deviation feedback is intended. Flow threshold correction accepted, to be documented. | Documentation in progress |
+| O-1 | Inferred units (soot g) | **Retain** physically plausible inferred units; classify confirmed / inferred / unknown; investigate competing interpretations | In progress |
+
+Additional owner requests (same date):
+
+- **Dashboard:** expose WP2 discoveries in the dashboard (lambda; regen countdown wording; additive dosing; DPF life precision; misleading labels) without clutter.
+- **Scores:** review every score, derived metric, classification and feedback mechanism against the WP2 catalogue.
+- **Validation:** regime-training smoke dependency check, screenshots, benchmarks, replays and an independent final review.
+
 ## Commits made by this programme
 
 | Commit | WP | Summary |
@@ -111,6 +127,5 @@ python tools/ecu/analyse.py CORPUS_DIR docs/review/data/ecu_evidence.json
 
 ## Next action
 
-Both work packages are complete; see `SUMMARY.md`. Remaining: owner
-decisions D1–D4 / O-1, then deployment and hardware validation per
-`deployment-plan.md`. Nothing has been deployed or pushed.
+Owner-decision phase in progress (see table above). Nothing has been
+deployed or pushed.
