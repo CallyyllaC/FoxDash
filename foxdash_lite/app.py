@@ -382,8 +382,9 @@ class FoxDashApp(App[None]):
     def _abs_over(value: Any, limit: float) -> bool:
         return isinstance(value, (int, float)) and abs(float(value)) > limit
 
-    # Air-mass tracking tolerance shared with the calibrated delivery score
-    # (telemetry_calibration.score_flow_efficiency): max(55 mg, 11 % of
+    # Air-mass tracking tolerance shared with FoxDash's calibrated Flow
+    # efficiency score (telemetry_calibration.score_flow_efficiency; the ECU
+    # publishes no tolerance of its own): max(55 mg, 11 % of
     # target), applied only while fuel is injected. Over 127k recorded polls
     # the former fixed 20 mg sat at the median normal tracking error (16 mg)
     # and lit the card in 43 % of driving; during overrun fuel cut the air

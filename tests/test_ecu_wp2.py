@@ -94,7 +94,7 @@ class SnapshotLambdaTests(unittest.TestCase):
 
 
 class FlowAlertThresholdTests(unittest.TestCase):
-    """O2: the alert uses the delivery-score tolerance max(55 mg, 11 %)."""
+    """O2: the alert uses the Flow-score tolerance max(55 mg, 11 %)."""
 
     def _alert(self, error: float, target: float, fuel: float | None = 12.0) -> bool:
         return FoxDashApp._air_flow_alert(TelemetrySnapshot(timestamp="", sample=0, airFlowError=error, airFlowSetting=target, injFlow=fuel))

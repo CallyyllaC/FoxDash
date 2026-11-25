@@ -81,7 +81,7 @@ in 71–88 % of polls; RPM copies differ by a median 3–5 rpm, reflecting the
 | 4–5 | u16 ×0.001 | 0.927–8.000 | **Exhaust lambda** | Median ratio to air/(fuel×14.5) 1.007, IQR 0.92–1.05, r = 0.82 over 99,499 running polls. 8.000 is the saturation value: 95 % of fuel-cut polls read 8.000 and 88 % of 8.000 polls have zero fuel. Agreement is best below λ ≈ 3; at very light load the measured λ falls below the air/fuel estimate. | O2mixture (no unit) | **High** |
 | 6 | u8, % | 3–99 | O₂-sensor heater duty | ρ = −0.55 with battery voltage, as voltage-compensated heating would show | O2heating | Candidate → Probable |
 | 7–8 | u16 | 1,792–4,863 | Raw O₂-sensor signal | Rank correlation 0.99 with lambda; the mV unit is unverified | O2SensorSignal_mV | High (identity), unit unknown |
-| 9–10 | u16 | 0–5,171 | Soot-load estimate | Drops to 0 in both regenerations; falls on long fast drives without regen (e.g. 3,532 → 718); rises in town. The 0.001 g scale is unverified (forum readings of this family use %; 0.01 g would give 23–52 at regen). | FAPsoot ×0.001 | Probable (identity), **scale Unknown** |
+| 9–10 | u16 ×0.001 g | 0–5,171 | Soot-load estimate | Drops to 0 in both regenerations; falls on long fast drives without regen (e.g. 3,532 → 718); rises 13–65 counts/km in town. Grams at 0.001 is the best-supported unit (see "Soot unit" below). | FAPsoot ×0.001 | Probable (identity), **unit Inferred** (retained, O-1) |
 | 11 | u8 | 91–93 | Ash ("cendres") index | Never decreases; +2 over 2,350 km | FAPcinder | Probable |
 | 12–14 | u24, km | 13,184–15,616 | Remaining DPF distance estimate | Fell 2,432 km while the counter rose 2,352 km (ratio 1.03), but only in steps of −120/−240/−320 (15) and +8 (21); per-capture ratio swings 0–2. A periodically recomputed estimate, not a countdown. | FAPlifeLeft | Probable |
 | 15–16 | u16, mbar | 0–249 | DPF differential pressure | r = 0.97 with an exhaust volumetric-flow proxy (air × rpm × T) | FAPDiffPressure | High |
@@ -133,6 +133,54 @@ in 71–88 % of polls; RPM copies differ by a median 3–5 rpm, reflecting the
 | 11 | u8 | 0 / 1 | Oil-pressure switch: 1 only with the engine stopped | Agrees with 21CC8001 +23 bit 1 | OilPressureSwitch | High |
 | 12 | u8 | 0xCD constant | — | — | — | Unknown (constant) |
 | 13–14 | u16 | 0x02FA constant | Possibly a key-on oil-level reading (would be static) | Constant in every response | OilLevelSensorV | Candidate (unresolved) |
+
+## Unit status (owner decision O-1, 2026-11-25)
+
+Physically plausible inferred units are kept and displayed. Inferring units
+from physical behaviour was an intentional part of the original
+reverse-engineering. Each unit is classified as follows. **Confirmed:** an
+independent physical check pins it. **Inferred:** supported by behaviour,
+operating range and relationships, and not contradicted. **Unknown:** no
+supported unit.
+
+| Field | Unit shown | Status | Basis |
+|---|---|---|---|
+| Engine speed | rpm | Confirmed | Gear-ratio clusters |
+| Vehicle speed | km/h (shown as mph) | Confirmed | Integral vs distance counter, 8.053 ± 0.018 km per 8 counts |
+| Distance counter, km since regen, DPF life left | km (shown as mi) | Confirmed (counters); life left is a stepped estimate | Increments match integrated speed |
+| Injected fuel quantity | mg/stroke | Inferred, strongly supported | Lambda closure (median 1.007), and journey consumption 5.2–6.0 L/100 km |
+| Air mass target/measured | mg/stroke | Inferred, strongly supported | Lambda closure |
+| Lambda | dimensionless | Inferred, strongly supported | Closure with air and fuel; the ratio depends on the assumed stoichiometric value (1.00 at 14.3, 1.03 at 14.7) |
+| Rail pressure | bar | Inferred | Idle ~330 bar, 1,575 bar maximum, tight target tracking |
+| Boost / atmospheric pressure | mbar absolute | Confirmed (boost) / Inferred (atmospheric) | Engine off reads atmospheric −3 mbar; 1,000–1,030 mbar |
+| DPF differential pressure | mbar | Inferred | r = 0.97 with exhaust volumetric flow |
+| Temperatures (−50 offset) | °C | Confirmed | Converge at 24 cold starts |
+| DPF temperatures | °C | Inferred | ~370 °C normal, 570–640 °C in regeneration |
+| Battery | V | Inferred | 12.2 V engine off, 14.5 V running |
+| A/C pressure | bar | Inferred; offset unresolved | Follows ambient temperature; ~2.8 bar below saturation (V2) |
+| Injection duration | ms | Inferred | Scales with quantity and inversely with rail pressure |
+| **DPF soot** | **g** (×0.001) | **Inferred; retained** | See analysis below |
+| Additive remaining / dosed | mL | Inferred (FAP-app convention) | ~4.7 per 1,000 km, matching an owner's published FAP-app figures |
+| Ash index, regen ratio bytes, CC +11 | — | Unknown | No supported unit |
+| Fuel rate / economy (derived) | L/h, mpg | Inferred | Injected quantity × rpm × 4 cylinders at an assumed 0.835 kg/L diesel density (EN 590: 0.82–0.845, ±1.5 %) |
+
+### Soot unit: competing interpretations
+
+On journeys where soot builds up (short and urban trips, average 26–67 km/h,
+no regeneration), the soot word rises **13–65 counts per km** in 18 of 19
+journeys (median 27; one journey 1.8). Long motorway runs net ≈ 0 or negative (passive burn at
+370–420 °C).
+
+| Interpretation | Implied soot accumulation | Assessment |
+|---|---|---|
+| **g ×0.001 (current)** | 13–65 mg/km | Consistent with typical engine-out particulate for a common-rail diesel of this era (tens of mg/km). **Retained.** |
+| g ×0.01 | 130–650 mg/km | An order of magnitude too high for a healthy engine (visible smoke). Rejected. |
+| g/L ×0.001 (concentration) | ×DPF volume (~2.5 L assumed): 33–160 mg/km | The upper end is implausible; no evidence the ECU reports a concentration. Not adopted. |
+| % of capacity | — | Cannot be tested; one forum report uses % for a related display. Unresolved alternative. |
+
+At the two recorded regenerations the soot word read 2,288 and 5,171
+(2.3 / 5.2 g). Regeneration here is distance-scheduled (1,000 km) with
+Eolys-assisted burn, so a low soot mass at the trigger is plausible.
 
 ## Validation still needed (hardware or external)
 

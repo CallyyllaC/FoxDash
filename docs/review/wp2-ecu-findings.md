@@ -105,7 +105,7 @@ value is not ambient, and four constants carried measurement labels.
 
 | Behaviour | Finding | Action |
 |---|---|---|
-| Flow-card alert (air error > 20 mg) | **Defect.** 20 mg sits at the median normal error; the card was alert in 43 % of recorded driving. During overrun fuel cut the air target is not regulated: 62 % of fuel-cut polls exceed even the engine's own tolerance. | Alert now uses the delivery-score tolerance max(55 mg, 11 % of target) and only while fuel is injected: 11.3 % of driving. Persistence or steady-target gating is an owner decision (D4). |
+| Flow-card alert (air error > 20 mg) | **Defect.** 20 mg sits at the median normal error; the card was alert in 43 % of recorded driving. During overrun fuel cut the air target is not regulated: 62 % of fuel-cut polls exceed even FoxDash's own Flow-score tolerance. | Alert now uses the Flow-score tolerance max(55 mg, 11 % of target) and only while fuel is injected: 11.3 % of driving. Persistence or steady-target gating is an owner decision (D4). |
 | Pressure-card alert (rail > 160 bar, boost > 220 mbar) | Rail fires in 1.3 % of driving polls, boost 9.6 % (turbo lag during transients). | Unchanged; subjective (D4). |
 | DPF PRESSURE state (Δp > 180 below 2,200 rpm or > 230) | Δp tracks exhaust flow (r = 0.97); fired in 0.01 % of running polls. | Justified; unchanged. |
 | "Regen in" footer (interval − last) | Previously described as a rough estimate from an "average". The interval is a fixed 1001 km and both regenerations started at 1000 km, so the footer is an accurate countdown to the scheduled regeneration. | Documentation corrected; display unchanged. |
@@ -119,26 +119,73 @@ value is not ambient, and four constants carried measurement labels.
 | Header fallback | RPM/speed missing whenever 21CC8001 failed, although four copies exist. | RPM/speed fall back (gear still needs 21CC8001, so scoring stays withheld). |
 
 **Downstream effects of the changes.** The flow-card alert lights far less
-often (11.3 % of recorded driving instead of 43 %). The debug card
-gains a Lambda line and says "interval" instead of "avg". Logs gain a
-`lambda` column (decoded CSV) and a `lambdaValue` column (UI CSV), both
-appended. The schema confidence values change, and the five constant bytes
-now appear in the unknown-byte log. No score, driving state, LED behaviour
-or historical value changes. Historical captures were not modified; the
-derived evidence is in `data/ecu_evidence.json`.
+often (11.3 % of recorded driving instead of 43 %). Logs gain appended
+columns (`lambda` in the decoded CSV; `lambdaValue`, `lambdaReady` and the
+fuel-economy fields in the UI CSV). The schema confidence values change, and
+the constant bytes now appear in the unknown-byte log. Historical captures
+were not modified; the derived evidence is in `data/ecu_evidence.json`
+and `data/score_review.json`.
+
+### 5a. Flow-card threshold (documented for owner decision D4)
+
+| | Calculation | Source |
+|---|---|---|
+| **Original** | Alert when \|measured − target air mass\| > **20 mg/stroke**, always | Fixed constant in `app.py` |
+| **Replacement** | Alert when \|measured − target\| > **max(55 mg, 11 % of target)** **and fuel is being injected** (injected quantity > 0) | The air tolerance of FoxDash's own calibrated **Flow** efficiency score (`telemetry_calibration.score_flow_efficiency`). The ECU publishes no tolerance of its own; this is FoxDash's, chosen so the card and the score agree. |
+
+**Why the fuel-injection condition.** During overrun fuel cut the engine
+burns no fuel and the ECU is not regulating air mass to its target (the
+target drops while the engine still pumps air). 62 % of fuel-cut polls
+exceed even the tolerance, which reflects the engine pumping air, not a
+deviation the driver caused or should see. Requested-versus-actual feedback
+while fuelling is untouched and immediate.
+
+**Representative recorded examples** (2026-07-03):
+
+| Situation | Old alert | New alert | rpm | km/h | Pedal | Fuel | Air / target (error) | Tolerance | Share of driving |
+|---|---|---|---|---|---|---|---|---|---|
+| Steady cruise, small deviation | **on** | off | 1,434 | 83 | 23 % | 14.3 mg | 309 / 332 (−23) | 55 | 4.4 % |
+| Overrun fuel cut | **on** | off | 894 | 19 | 0 % | 0.0 mg | 377 / 215 (+162) | 55 | 1.1 % |
+| Hard acceleration, air behind target | on | **on** | 1,702 | 27 | 84 % | 32.3 mg | 557 / 805 (−248) | 88 | 0.3 % |
+| Lift-off still fuelled, air above target | on | **on** | 1,087 | 41 | 0 % | 1.2 mg | 367 / 230 (+137) | 55 | 2.1 % |
+| Well-tracked cruise | off | off | 2,073 | 120 | 65 % | 10.1 mg | 303 / 297 (+6) | 55 | 47.2 % |
+
+In the hard-acceleration row the boost card also lights (boost −886 mbar
+behind request). That is the intended immediate "turbo is catching up"
+feedback (D4), and it is unchanged.
+
+### 5b. Dashboard changes from the WP2 findings
+
+| Change | Rationale | Normal view / debug |
+|---|---|---|
+| **Lambda replaces the AirMix row** in Flow / Exhaust | Lambda is a confirmed new measurement. The air mixer reads 0 % in 99.5 % of running polls; it still lights the card when it misses its target and stays in the debug view. Lean running is normal for a diesel, so lambda carries no warning colour. | Normal: number, "fuel cut", ">8.0", "warm-up", "--" |
+| **Lambda warm-up** | After every start the ECU reports a fixed default (1.03–1.05; raw O₂ signal ~2026) for 34–284 s while the sensor heats. Masked readings agree with air/fuel only 29 % of the time, ready ones 96.5 %. The raw value is still logged. | Normal: "warm-up" |
+| **Economy replaces the session acceleration range** in Driver | Fuel rate from injected quantity × rpm is the most driver-relevant measurement the investigation unlocked (5.52 L/100 km = 51.2 mpg on a 117 km journey, matching the offline integration). The acceleration range moves to the debug view. | Normal: mpg (moving), "fuel cut", L/h (stationary), trip mpg; debug: fuel line |
+| **Regeneration countdown** kept with "~" | Regenerations are distance-scheduled (~1000 km) but other triggers may exist; still shown as an estimate | Normal |
+| **Eolys "~%" and DPF life "~k mi"** | Both are ECU estimates (remaining = 940 − dosed; life moves in ~120 km steps) | Normal |
+| **Additive wording** | "dosed since reset" instead of physical "deposits" | Debug |
+| Filtered "ambient" and the four constants | Not on the normal dashboard (checked); labels corrected in the field map | — |
+| Ambient (external) temperature | Kept; may heat-soak after short stops (documented) | Normal |
+| Considered, not added | Oil-pressure warning bits (duplicated by the instrument cluster); DPF restriction (Δp/flow; weak relation to the soot estimate); MAP replacement (absolute boost is redundant with Boost, but no better measurement needs the slot) | — |
+
+Before-and-after screenshots of seven recorded moments are in
+`screens/before/` and `screens/after/`, and shown in the ECU report.
+
+### 5c. Scores and derived metrics
+
+See `wp2-score-review.md`. One defect was fixed: no "shift up" cue during
+overrun fuel cut (7,286 polls). Every score is otherwise identical on all
+127,599 recorded polls.
 
 ## 6. Open items
 
-- **O-1 Soot scale.** The dashboard shows the soot index with a "g" suffix at
-  0.001 scale. The data cannot confirm grams or percent (V1). Owner decision:
-  keep, or show unitless until verified.
-- **O-2 D4 alert persistence.** With the corrected, fuel-gated threshold
-  the flow card still alerts in 11.3 % of driving, mostly during transients
-  (3.4 % with a steady target, per the review). A 2–3 s persistence rule
-  would make it an alert about sustained deviation. This is a
-  feedback-design choice.
+- **O-1 Soot unit (owner: retain).** Grams at 0.001 is retained and now
+  supported by the accumulation-rate analysis in the catalogue. Percent of
+  capacity remains an untested alternative (V1).
+- **O-2 D4 (owner: rejected).** No persistence or smoothing; immediate
+  deviation feedback is intended.
 - **O-3** Unknown bytes worth a targeted capture: CC +11, CB +32, CB +33,
-  CA +33/34, C9 +29 (catalogue V6).
+  CA +33/34 scale, C9 +29 (catalogue V6).
 
 ## 7. Data caveats found by the review
 

@@ -36,9 +36,9 @@ Status: Implemented & validated · Deferred (justified) · Rejected · Owner dec
 | M1 | telemetry_engine, telemetry_calibration | Two divergent scoring implementations exist. Only pass 2 is user-visible. | Low | Deferred | — |
 | M2 | psa_protocol | The decoded CSV carries duplicated legacy alias columns (the same bytes under two names). | Low | Deferred | — |
 | M3 | obd_reader | Serial reads busy-poll `in_waiting` every 3 ms, waking up against the UI thread's GIL. | Low | Deferred (needs hardware) | — |
-| D1 | telemetry_logger | fsync every 25 rows per stream means ~1.3 fsync per poll on the reader thread. | — | Owner decision | — |
-| D2 | app | Pulsing colours (OBD heartbeat, alert borders) cost ~35 % of UI-thread time. | — | Owner decision | — |
-| D3 | app | Bar easing at 10 Hz costs ~25 % of UI-thread time. | — | Owner decision | — |
+| D1 | telemetry_logger | fsync every 25 rows per stream meant ~1.3 fsync per poll on the reader thread. | — | **Approved → Validated**: 5 s background syncer | `ad86bfd` |
+| D2 | app | Pulsing colours (OBD heartbeat, alert borders) cost ~35 % of UI-thread time. | — | **Retained** by owner (intentional character) | — |
+| D3 | app | Bar easing at 10 Hz costs ~25 % of UI-thread time. | — | **Conditionally approved → Validated**: cell snap + settled-card skip | `cd62722` |
 | O1 | system | The recorded poll cycle is 0.74–0.79 s (≈1.3 Hz) against a 250 ms configured interval. About 0.3 s per cycle is spent outside the bus. | Observation | Hardware check | — |
 | O2 | app thresholds | The flow-card alert (air-mass error > 20) is active 58 % of a recorded drive. | Observation | Resolved in WP2 | `959ba4a` |
 
@@ -260,22 +260,62 @@ telemetry is invalid) outweighs it.
   wake-ups. It changes serial timing and cannot be validated without the
   adapter (`hardware-validation.md` H6).
 
-## Owner decisions (trade-offs, not implemented)
+## Owner decisions (ruled 2026-11-25)
 
-- **D1 — fsync cadence.** About 1.3 fsyncs per poll on the reader thread. On
-  an SD card each can take milliseconds to tens of milliseconds and delays
-  the next ECU request. A time-based policy (for example all streams every
-  5 s) would cut this, with up to 5 s of data at risk on an unexpected power
-  loss. The supercapacitor UPS and graceful shutdown now cover the normal
-  ignition-off case.
-- **D2 — Pulse animation.** Freezing the colour pulses (status heartbeat and
-  alert borders) cut UI-thread time by 35–45 % in the benchmark (5.7–7.4 →
-  4.0–4.3 ms/tick). Lighter options: pulse at 5 Hz, or pulse only the small
-  heartbeat glyph instead of whole card borders.
-- **D3 — Bar easing.** Disabling the bar and DPF-thermal easing cut it by
-  ~25 %. A lighter option: snap once the eased value is within one rendered
-  sub-cell of its target, which ends the animation a few ticks earlier.
-  With both pulses and easing removed: 3.0 ms/tick (−55 %).
+### D1: time-based fsync (approved, implemented `ad86bfd`)
+
+Every logged event still hands its rows to the OS when it ends. A
+`foxdash-log-sync` thread fsyncs every stream written since its previous
+pass every 5 s. File descriptors are collected under the write lock and
+fsynced outside it, so writers never wait for the SD card. `close()` (normal
+exit and the ignition shutdown sequence) forces a sync of every stream, the
+final-values and unknown-report files and the log directory. fsync failures
+are counted, never raised, so ECU communication and live telemetry are
+unaffected.
+
+| 1,500 recorded polls, median of 3 interleaved runs | Before | After |
+|---|---|---|
+| Reader-thread logging per poll (µs) | 1,045 | **483** (−54 %) |
+| p95 (µs) | 1,555 | **570** |
+| fsync on the reader thread per poll | 1.29 | **0** |
+| fsyncs per minute of journey (estimate) | ~100 | ~70, off the reader thread |
+
+**Data-loss window.** An unexpected power loss (the UPS failing) can lose
+up to ~5 s of rows, plus whatever the filesystem has not yet committed (ext4
+commits metadata every 5 s by default). A graceful shutdown loses nothing.
+Formats and content are unchanged.
+
+### D2: pulses (retained)
+
+No change. The colour pulses, frequencies and heartbeat stay as designed.
+Only output-identical optimisations were made (P3, D3's card skip).
+
+### D3: bar snapping (conditionally approved, implemented `cd62722`)
+
+Bars here are drawn in whole cells, so "within one drawn sub-cell" means the
+eased bar already draws the target's cells. At that point the glide is
+finished. A card whose bars have all settled is not rebuilt until its
+snapshot or trend arrows change.
+
+| 2,100 recorded ticks vs previous build | Before | After |
+|---|---|---|
+| `refresh_dashboard` (ms/tick) | 1.60 | **1.03** (−36 %) |
+| UI thread total (ms/tick) | 4.86 | **4.34** (−10.6 %) |
+| Repaints (strip conversions/tick) | 2.648 | 2.647 |
+| Frames differing | — | 143 (6.8 %), each by **exactly one cell on ≤ 3 bars for ≤ 0.3 s**, mid-glide |
+
+The conditions are met: the checks cost less than the work they remove;
+there is a measurable net gain; the result is indistinguishable in practice;
+and bars never arrive later than before. `FoxDashApp.BAR_CELL_SNAP`
+switches it off for comparison.
+
+### D4: persistence (rejected); flow-threshold correction documented
+
+No persistence, smoothing, hysteresis or suppression was added. Boost, rail
+and air deviation colours and card alerts react on the tick the deviation
+appears and clear on the next tick (test `ImmediateDeviationFeedbackTests`).
+The flow-card threshold correction is documented in
+`wp2-ecu-findings.md` §5a.
 
 ## Observations
 
