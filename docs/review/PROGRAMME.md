@@ -120,6 +120,8 @@ Additional owner requests (same date):
 | `2f7bb34` | — | docs: score review, unit classes, D1–D4 outcomes |
 | `4ad44eb` | — | fix: final-review follow-ups |
 | `02c8afc` | — | docs: hardware checks H9–H14 |
+| `7ee52a1` | — | docs: owner-decision ledger; soot-rate evidence |
+| `360cb6b` | — | docs: final reports, screenshots, evidence, summary |
 
 ## Reproducing the WP1 evidence
 
@@ -143,7 +145,9 @@ python tools/ecu/analyse.py CORPUS_DIR docs/review/data/ecu_evidence.json
 
 ## Next action
 
-Owner-decision phase implemented and validated locally. Remaining: the
-reports refresh with final benchmarks, then the separate deployment and
-hardware-validation phase (`deployment-plan.md`). Nothing has been deployed
-or pushed.
+Programme complete locally (2026-11-26). Final validation on the committed
+tree: 178 tests pass, all smoke tests pass (regime training with its
+declared dependencies), and three recorded journeys replay cleanly. Both
+HTML reports carry the final benchmarks and screenshots. Next is the
+separate deployment and hardware-validation phase (`deployment-plan.md`,
+checks H1–H14). Nothing has been deployed or pushed.
