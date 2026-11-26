@@ -225,5 +225,29 @@ class ImmediateDeviationFeedbackTests(unittest.TestCase):
         self.assertEqual(metric_state_style("air_delta", -30.0), RED)
 
 
+class LambdaTrendTests(unittest.TestCase):
+    """Final review: no stale lambda arrow across fuel cut or warm-up."""
+
+    def test_saturation_and_warm_up_clear_the_lambda_history(self) -> None:
+        from foxdash_lite.app import TrendTracker
+
+        tracker = TrendTracker()
+        snap = lambda lam, ready=True: TelemetrySnapshot(timestamp="", sample=0, lambdaValue=lam, lambdaReady=ready)  # noqa: E731
+        for lam in (2.0, 2.4, 2.9, 3.5, 4.4):
+            tracker.update(snap(lam))
+        self.assertEqual(tracker.arrow("lambdaValue"), "↑")
+        tracker.update(snap(8.0))
+        self.assertEqual(tracker.arrow("lambdaValue"), "→")
+        for lam in (1.04, 1.04, 1.04):
+            tracker.update(snap(lam, ready=False))
+        self.assertEqual(tracker.arrow("lambdaValue"), "→")
+
+    def test_no_arrow_beside_state_readings(self) -> None:
+        app = FoxDashApp(state_store=__import__("foxdash_lite.state_store", fromlist=["x"]).DashboardStateStore())
+        row = app._lambda_row(TelemetrySnapshot(timestamp="", sample=0, rpm=1500.0, lambdaValue=8.0, lambdaReady=True, injFlow=0.0))
+        self.assertNotIn("↑", row[2].plain)
+        self.assertNotIn("→", row[2].plain)
+
+
 if __name__ == "__main__":
     unittest.main()

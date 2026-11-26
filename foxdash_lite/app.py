@@ -45,6 +45,7 @@ from .power_manager import PowerState, PowerStatus
 from .runtime_types import EnvironmentSnapshot
 from .state_store import DashboardStateStore
 from .telemetry import TelemetrySnapshot
+from .telemetry_engine import ECONOMY_MOVING_KMH
 from .ui_text import UiText
 
 
@@ -226,8 +227,11 @@ class TrendTracker:
         "lambdaValue": 0.08,
     }
     # Readings that are a state, not a level, and must not drive an arrow:
-    # lambda 8.000 is the ECU's saturation value on overrun fuel cut.
+    # lambda 8.000 is the ECU's saturation value on overrun fuel cut, and
+    # before lambdaReady the ECU reports a fixed post-start default. Either
+    # clears that history, so no arrow compares across the gap.
     SATURATION: dict[str, float] = {"lambdaValue": 7.999}
+    READY_FLAG: dict[str, str] = {"lambdaValue": "lambdaReady"}
 
     def __init__(self, maxlen: int = 8) -> None:
         self.maxlen = maxlen
@@ -237,7 +241,11 @@ class TrendTracker:
         for key in self.THRESHOLDS:
             value = getattr(snapshot, key, None)
             if isinstance(value, (int, float)):
-                if key in self.SATURATION and value >= self.SATURATION[key]:
+                ready = self.READY_FLAG.get(key)
+                if (key in self.SATURATION and value >= self.SATURATION[key]) or (
+                    ready is not None and not getattr(snapshot, ready, False)
+                ):
+                    self._history.pop(key, None)
                     continue
                 q = self._history.setdefault(key, deque(maxlen=self.maxlen))
                 q.append(float(value))
@@ -1162,7 +1170,8 @@ class FoxDashApp(App[None]):
         infinite mpg. Stationary: litres per hour.
         """
         text = Text(justify="center", no_wrap=True, overflow="crop")
-        moving = isinstance(s.speed_mph, (int, float)) and s.speed_mph >= 3.0
+        # Same "moving" threshold the engine uses for instantaneous economy.
+        moving = isinstance(s.speed_mph, (int, float)) and s.speed_mph / 0.621371 >= ECONOMY_MOVING_KMH
         fuel = s.injFlow if isinstance(s.injFlow, (int, float)) else None
         running = isinstance(s.rpm, (int, float)) and s.rpm >= 300.0
         if not running or fuel is None:
@@ -1276,7 +1285,9 @@ class FoxDashApp(App[None]):
     def _lambda_row(self, s: TelemetrySnapshot) -> tuple[str, Text, Text]:
         reading, bar_value = self._lambda_reading(s)
         bar = self._metric_bar("lambdaValue", bar_value, lo=1.0, hi=4.5, kind="lambda", width=14)
-        return ("Lambda", reading, bar_with_trend(bar, self.trends.arrow("lambdaValue")))
+        # No arrow beside "fuel cut", "warm-up" or "--": they are states.
+        arrow = self.trends.arrow("lambdaValue") if bar_value is not None and bar_value < 7.999 else ""
+        return ("Lambda", reading, bar_with_trend(bar, arrow))
 
     def render_thermal_system(self, s: TelemetrySnapshot) -> RenderableType:
         table = Table.grid(expand=True)

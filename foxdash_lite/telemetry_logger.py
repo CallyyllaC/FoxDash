@@ -193,9 +193,12 @@ class TelemetryLogger:
     def sync_now(self, *, all_streams: bool = False) -> int:
         """fsync streams written since the last sync (or all open streams).
 
-        Safe from any thread. File descriptors are collected under the write
-        lock but fsynced outside it, so writers never wait for the SD card;
-        ``_sync_lock`` keeps close() from closing a descriptor mid-fsync.
+        Safe from any thread that does not already hold ``_lock``: the lock
+        order is always ``_sync_lock`` then ``_lock``, so calling this from
+        inside a write (or a ``_batch``) would deadlock against the syncer.
+        File descriptors are collected under the write lock but fsynced
+        outside it, so writers never wait for the SD card; ``_sync_lock``
+        keeps close() from closing a descriptor mid-fsync.
         """
         with self._sync_lock:
             with self._lock:
