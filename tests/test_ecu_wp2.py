@@ -143,7 +143,7 @@ class FuelCutGuidanceTests(unittest.TestCase):
 
 
 class DashboardEcuDisplayTests(unittest.TestCase):
-    """WP2 dashboard review: lambda row, economy row and warm-up handling."""
+    """WP2 dashboard review: lambda row, Driver card and fuel use in L/h."""
 
     @staticmethod
     def _snap(**kw):
@@ -170,31 +170,74 @@ class DashboardEcuDisplayTests(unittest.TestCase):
         # valid; engine stop resets; next start masks the default again.
         self.assertEqual(ready, [False, False, True, True, False, False])
 
-    def test_economy_text_states(self) -> None:
-        self.assertEqual(FoxDashApp._economy_text(self._snap(economyInstant_mpg=46.4, economyTrip_mpg=51.2)).plain, "46 mpg  trip 51 mpg")
-        self.assertEqual(FoxDashApp._economy_text(self._snap(injFlow=0.0, economyInstant_mpg=None)).plain, "fuel cut")
-        self.assertEqual(FoxDashApp._economy_text(self._snap(speed_mph=0.0, fuelRate_lph=0.84)).plain, "0.8 L/h")
-        self.assertEqual(FoxDashApp._economy_text(self._snap(economyInstant_mpg=250.0)).plain, "99+ mpg")
-        self.assertEqual(FoxDashApp._economy_text(self._snap(rpm=None)).plain, "--")
+    def test_driver_card_restores_acceleration_row(self) -> None:
+        from rich.console import Console
+        from rich.text import Text
 
-    def test_fuel_rate_and_trip_average(self) -> None:
-        from foxdash_lite.telemetry_engine import TelemetryRollingState, update_fuel_economy
+        app = FoxDashApp.__new__(FoxDashApp)
+        app.trends = None
+        snap = self._snap(relativeAccelSessionMin_mps2=-3.4, relativeAccelSessionMax_mps2=2.1, gear="4", fuelRate_lph=2.9)
+        app._metric_bar = lambda *a, **k: Text("")
+
+        class _Trends:
+            @staticmethod
+            def arrow(_key):
+                return Text("")
+
+        app.trends = _Trends()
+        console = Console(width=60, record=True, color_system=None)
+        console.print(app.render_driver(snap))
+        out = console.export_text()
+        self.assertIn("Acceleration", out)
+        self.assertIn("-3.4/+2.1", out)
+        self.assertNotIn("mpg", out)
+        self.assertNotIn("L/h", out)
+        self.assertNotIn("Economy", out)
+
+    def test_fuel_rate_lph_regardless_of_speed_and_journey_totals(self) -> None:
+        from foxdash_lite.telemetry_engine import TelemetryRollingState, update_fuel_use
 
         rolling = TelemetryRollingState()
         # 10 mg/stroke at 2000 rpm, 4 cylinders: 0.6667 g/s = 2.874 L/h at 0.835 kg/L.
-        row = {"injFlow": 10.0, "rpm": 2000.0, "speed_mph": 100 * 0.621371}
+        moving = {"injFlow": 10.0, "rpm": 2000.0, "speed_mph": 100 * 0.621371}
         out = None
         for i in range(0, 121):
-            out = update_fuel_economy(row, rolling, float(i))
+            out = update_fuel_use(moving, rolling, float(i))
         self.assertAlmostEqual(out["fuelRate_lph"], 2.8743, places=3)
-        l_per_100 = 2.8743 / 100.0 * 100.0
-        self.assertAlmostEqual(out["economyInstant_mpg"], 282.481 / l_per_100, places=1)
-        self.assertAlmostEqual(out["economyTrip_mpg"], out["economyInstant_mpg"], places=1)
-        self.assertAlmostEqual(out["tripDistance_mi"], 100 * 120 / 3600 * 0.621371, places=3)
-        # gaps longer than 3 s are not integrated
-        before = rolling.trip_km
-        update_fuel_economy(row, rolling, 200.0)
-        self.assertEqual(rolling.trip_km, before)
+        self.assertAlmostEqual(out["fuelRateAvg_lph"], 2.8743, places=3)
+        self.assertAlmostEqual(out["journeyFuel_l"], 2.8743 * 120 / 3600, places=4)
+        self.assertAlmostEqual(out["journeyDistance_km"], 100 * 120 / 3600, places=3)
+        self.assertAlmostEqual(out["journeyRunTime_s"], 120.0)
+        self.assertEqual(set(out), {"fuelRate_lph", "fuelRateAvg_lph", "journeyFuel_l", "journeyDistance_km", "journeyRunTime_s"})
+        # Same injection stationary: still L/h, never a different unit.
+        idle = {"injFlow": 10.0, "rpm": 2000.0, "speed_mph": 0.0}
+        self.assertAlmostEqual(update_fuel_use(idle, rolling, 121.0)["fuelRate_lph"], 2.8743, places=3)
+        # Fuel cut: 0 L/h, running time still counts toward the average.
+        cut = update_fuel_use({"injFlow": 0.0, "rpm": 1800.0, "speed_mph": 50.0}, rolling, 122.0)
+        self.assertEqual(cut["fuelRate_lph"], 0.0)
+        self.assertAlmostEqual(cut["journeyRunTime_s"], 122.0)
+        # Retrospective economy from the logged totals.
+        l_per_100km = cut["journeyFuel_l"] / cut["journeyDistance_km"] * 100.0
+        self.assertGreater(l_per_100km, 2.5)
+        # Gaps longer than 3 s are not integrated.
+        before = (rolling.journey_fuel_l, rolling.journey_km, rolling.journey_run_s)
+        update_fuel_use(moving, rolling, 200.0)
+        self.assertEqual((rolling.journey_fuel_l, rolling.journey_km, rolling.journey_run_s), before)
+
+    def test_no_average_in_first_minute(self) -> None:
+        from foxdash_lite.telemetry_engine import TelemetryRollingState, update_fuel_use
+
+        rolling = TelemetryRollingState()
+        row = {"injFlow": 10.0, "rpm": 2000.0, "speed_mph": 30.0}
+        for i in range(0, 30):
+            out = update_fuel_use(row, rolling, float(i))
+        self.assertIsNone(out["fuelRateAvg_lph"])
+
+    def test_journey_fuel_note_line(self) -> None:
+        from foxdash_lite.telemetry_logger import _journey_fuel_line
+
+        self.assertEqual(_journey_fuel_line(3.4567, 117.21, 5820.4), "journey_fuel_l=3.457 journey_distance_km=117.21 engine_running_s=5820")
+        self.assertEqual(_journey_fuel_line(None, None, None), "journey_fuel_l=-- journey_distance_km=-- engine_running_s=--")
 
 
 class ImmediateDeviationFeedbackTests(unittest.TestCase):

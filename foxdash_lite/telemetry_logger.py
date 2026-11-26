@@ -46,6 +46,13 @@ _RAW_EVENT_FIELDS = tuple(field.name for field in fields(RawObdEvent))
 _SNAPSHOT_FIELDS = tuple(field.name for field in fields(TelemetrySnapshot))
 
 
+def _journey_fuel_line(litres: Any, km: Any, run_s: Any) -> str:
+    """Journey fuel total for the session notes (calculated from injection)."""
+    def num(value: Any, places: int) -> str:
+        return f"{value:.{places}f}" if isinstance(value, (int, float)) else "--"
+    return f"journey_fuel_l={num(litres, 3)} journey_distance_km={num(km, 2)} engine_running_s={num(run_s, 0)}"
+
+
 ENVIRONMENT_COLUMNS = [
     "updated_at", "sample",
     "ambient_lux_raw", "ambient_lux_filtered",
@@ -100,6 +107,8 @@ class TelemetryLogger:
         self._tracker = UnknownTracker()
         self._last_values: dict[tuple[str, str], Any] = {}
         self._last_decoded: dict[str, dict[str, dict[str, Any]]] = {}
+        # Latest (litres, km, engine-running s) journey totals for the notes.
+        self._journey_fuel: tuple[Any, Any, Any] | None = None
         self.paths: dict[str, Path] = {}
         self._unknown_header: list[str] | None = None
         self._lock = threading.RLock()
@@ -428,6 +437,8 @@ class TelemetryLogger:
         self._write("unknown", row)
 
     def log_snapshot(self, snapshot: TelemetrySnapshot) -> None:
+        if isinstance(snapshot.journeyFuel_l, (int, float)):
+            self._journey_fuel = (snapshot.journeyFuel_l, snapshot.journeyDistance_km, snapshot.journeyRunTime_s)
         if "ui" in self._writers:
             self._write("ui", _row_of(snapshot, _SNAPSHOT_FIELDS))
 
@@ -453,6 +464,8 @@ class TelemetryLogger:
             if self._last_decoded:
                 write_final_values(str(self.paths["final"]), self._last_decoded)
             self._tracker.write_report(str(self.paths["unknown_report"]))
+            if self._journey_fuel is not None:
+                self.note(_journey_fuel_line(*self._journey_fuel))
             self.note(f"\nSession stopped {dt.datetime.now().astimezone().isoformat(timespec='seconds')}")
             for key, path in self.paths.items():
                 self.note(f"{key}={path}")

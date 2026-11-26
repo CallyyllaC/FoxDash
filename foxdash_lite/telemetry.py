@@ -147,12 +147,13 @@ class TelemetrySnapshot:
     lambdaValue: Optional[float] = None
     # False while the sensor is still reporting its post-start default.
     lambdaReady: bool = False
-    # Fuel use from injected quantity x engine speed (WP2 dashboard review).
+    # Fuel use from injected quantity x engine speed, always in L/h. The
+    # journey totals keep mpg and L/100 km computable after the fact.
     fuelRate_lph: Optional[float] = None
-    economyInstant_mpg: Optional[float] = None
-    economyTrip_mpg: Optional[float] = None
-    tripFuel_l: Optional[float] = None
-    tripDistance_mi: Optional[float] = None
+    fuelRateAvg_lph: Optional[float] = None
+    journeyFuel_l: Optional[float] = None
+    journeyDistance_km: Optional[float] = None
+    journeyRunTime_s: Optional[float] = None
 
 
 DISPLAY_FIELD_NAMES = [
@@ -173,6 +174,6 @@ DISPLAY_FIELD_NAMES = [
     "ambientLuxRaw", "ambientLuxFiltered", "ambientLightSensorOk", "ambientLightState",
     # Appended (WP2) so older readers keep their column positions.
     "lambdaValue",
-    "fuelRate_lph", "economyInstant_mpg", "economyTrip_mpg", "tripFuel_l", "tripDistance_mi",
+    "fuelRate_lph", "fuelRateAvg_lph", "journeyFuel_l", "journeyDistance_km", "journeyRunTime_s",
     "lambdaReady",
 ]

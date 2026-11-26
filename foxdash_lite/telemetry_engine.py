@@ -122,10 +122,11 @@ class TelemetryRollingState:
     session_extrema: dict[str, tuple[float, float]] = None  # type: ignore[assignment]
     lugging_candidate_since_s: float | None = None
     first_valid_sample_at: str = ""
-    economy_last_s: float | None = None
+    fuel_last_s: float | None = None
     lambda_ready: bool = False
-    trip_fuel_l: float = 0.0
-    trip_km: float = 0.0
+    journey_fuel_l: float = 0.0
+    journey_km: float = 0.0
+    journey_run_s: float = 0.0
 
     def __post_init__(self) -> None:
         if self.speed_window is None:
@@ -253,24 +254,28 @@ def update_rolling_derived(canonical: dict[str, Any], rolling: TelemetryRollingS
     }
 
 
-# Fuel economy from the ECU's injected quantity (21C98001 +14, 0.1 mg per
+# Fuel use from the ECU's injected quantity (21C98001 +14, 0.1 mg per
 # stroke, validated by lambda closure in WP2). Diesel density is inferred
 # (EN 590: 0.82-0.845 kg/L); over 1,710 recorded km this gives 5.58 L/100 km.
+# The captures carry no ECU-reported fuel rate, fuel total or economy value
+# (WP2 fuel-parameter search), so this is calculated, not read.
 DIESEL_DENSITY_KG_PER_L = 0.835
 ENGINE_CYLINDERS = 4
-UK_MPG_PER_L100KM = 282.481  # mpg (imperial) = 282.481 / (L/100 km)
-ECONOMY_MAX_GAP_S = 3.0      # longer gaps (reconnects) are not integrated
-ECONOMY_MOVING_KMH = 5.0
+FUEL_MAX_GAP_S = 3.0          # longer gaps (reconnects) are not integrated
+FUEL_RUNNING_RPM = 300.0
+FUEL_AVERAGE_MIN_RUN_S = 60.0  # no journey average from the first minute
 
 
-def update_fuel_economy(canonical: dict[str, Any], rolling: TelemetryRollingState, now_s: float) -> dict[str, Any]:
-    """Instantaneous fuel rate/economy and the journey average.
+def update_fuel_use(canonical: dict[str, Any], rolling: TelemetryRollingState, now_s: float) -> dict[str, Any]:
+    """Fuel rate in L/h and the journey totals, always in the same units.
 
     Fuel rate = injected mg/stroke x strokes per second (rpm / 2 x 4
-    cylinders). Instantaneous economy is only defined while moving; on
-    overrun fuel cut it is reported as fuel cut (rate 0) rather than an
-    infinite mpg. The journey average integrates fuel and distance over the
-    session, skipping gaps longer than 3 s.
+    cylinders), reported in L/h whatever the road speed; fuel cut is 0 L/h.
+    The journey average is journey litres divided by engine-running hours.
+    Fuel, distance and running time integrate over the same intervals (both
+    rate and speed known, gaps up to 3 s), so mpg or L/100 km can be worked
+    out afterwards from the logged totals or from any window of the log.
+    FoxDash does not display economy: the instrument cluster already does.
     """
     fuel_mg = parse_float(canonical.get("injFlow"))
     rpm = parse_float(canonical.get("rpm"))
@@ -281,27 +286,25 @@ def update_fuel_economy(canonical: dict[str, Any], rolling: TelemetryRollingStat
         rate_lph = grams_per_s * 3600.0 / (DIESEL_DENSITY_KG_PER_L * 1000.0)
     speed_kmh = speed_mph / 0.621371 if speed_mph is not None else None
 
-    previous = rolling.economy_last_s
-    rolling.economy_last_s = now_s
+    previous = rolling.fuel_last_s
+    rolling.fuel_last_s = now_s
     if previous is not None and rate_lph is not None and speed_kmh is not None:
         dt_s = now_s - previous
-        if 0.0 < dt_s <= ECONOMY_MAX_GAP_S:
-            rolling.trip_fuel_l += rate_lph * dt_s / 3600.0
-            rolling.trip_km += speed_kmh * dt_s / 3600.0
+        if 0.0 < dt_s <= FUEL_MAX_GAP_S:
+            rolling.journey_fuel_l += rate_lph * dt_s / 3600.0
+            rolling.journey_km += max(0.0, speed_kmh) * dt_s / 3600.0
+            if rpm is not None and rpm >= FUEL_RUNNING_RPM:
+                rolling.journey_run_s += dt_s
 
-    instant_mpg = None
-    if rate_lph is not None and speed_kmh is not None and speed_kmh >= ECONOMY_MOVING_KMH and rate_lph > 0.0:
-        l_per_100km = rate_lph / speed_kmh * 100.0
-        instant_mpg = UK_MPG_PER_L100KM / l_per_100km
-    trip_mpg = None
-    if rolling.trip_km >= 1.0 and rolling.trip_fuel_l > 0.0:
-        trip_mpg = UK_MPG_PER_L100KM / (rolling.trip_fuel_l / rolling.trip_km * 100.0)
+    average_lph = None
+    if rolling.journey_run_s >= FUEL_AVERAGE_MIN_RUN_S:
+        average_lph = rolling.journey_fuel_l / (rolling.journey_run_s / 3600.0)
     return {
         "fuelRate_lph": rate_lph,
-        "economyInstant_mpg": instant_mpg,
-        "economyTrip_mpg": trip_mpg,
-        "tripFuel_l": rolling.trip_fuel_l,
-        "tripDistance_mi": rolling.trip_km * 0.621371,
+        "fuelRateAvg_lph": average_lph,
+        "journeyFuel_l": rolling.journey_fuel_l,
+        "journeyDistance_km": rolling.journey_km,
+        "journeyRunTime_s": rolling.journey_run_s,
     }
 
 
@@ -595,7 +598,7 @@ def derive_dpf_state(canonical: dict[str, Any], rolling: TelemetryRollingState) 
 
 def build_proxy_values(canonical: dict[str, Any], rolling: TelemetryRollingState, now_s: float) -> dict[str, Any]:
     derived = update_rolling_derived(canonical, rolling, now_s)
-    economy = update_fuel_economy(canonical, rolling, now_s)
+    fuel_use = update_fuel_use(canonical, rolling, now_s)
 
     pedal = parse_float(canonical.get("accelPedal"))
     # Canonical rows name the mirrors driverDemandMirrorC9/CA (psa_protocol
@@ -746,7 +749,7 @@ def build_proxy_values(canonical: dict[str, Any], rolling: TelemetryRollingState
         "inj4FlowCorr": canonical.get("inj4FlowCorr"),
         "lambdaValue": parse_float(canonical.get("lambda")),
         "lambdaReady": update_lambda_ready(canonical, rolling),
-        **economy,
+        **fuel_use,
     }
     out["drivingState"] = derive_driving_state(out, rolling, now_s)
     out["driveStateConfidence"] = derive_drive_state_confidence(out)

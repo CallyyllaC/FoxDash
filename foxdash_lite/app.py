@@ -45,7 +45,6 @@ from .power_manager import PowerState, PowerStatus
 from .runtime_types import EnvironmentSnapshot
 from .state_store import DashboardStateStore
 from .telemetry import TelemetrySnapshot
-from .telemetry_engine import ECONOMY_MOVING_KMH
 from .ui_text import UiText
 
 
@@ -1161,36 +1160,6 @@ class FoxDashApp(App[None]):
         return table
 
     @staticmethod
-    def _economy_text(s: TelemetrySnapshot) -> Text:
-        """Instantaneous economy beside the journey average.
-
-        Fuel use comes from the ECU's injected quantity and engine speed
-        (WP2). Moving: imperial mpg, matching the dashboard's mph and miles.
-        Overrun fuel cut burns nothing, so it says "fuel cut" rather than an
-        infinite mpg. Stationary: litres per hour.
-        """
-        text = Text(justify="center", no_wrap=True, overflow="crop")
-        # Same "moving" threshold the engine uses for instantaneous economy.
-        moving = isinstance(s.speed_mph, (int, float)) and s.speed_mph / 0.621371 >= ECONOMY_MOVING_KMH
-        fuel = s.injFlow if isinstance(s.injFlow, (int, float)) else None
-        running = isinstance(s.rpm, (int, float)) and s.rpm >= 300.0
-        if not running or fuel is None:
-            text.append("--", style="bold white")
-        elif moving and fuel <= 0.05:
-            text.append("fuel cut", style=f"bold {CYAN}")
-        elif moving and isinstance(s.economyInstant_mpg, (int, float)):
-            mpg = s.economyInstant_mpg
-            text.append("99+ mpg" if mpg >= 99.5 else f"{mpg:.0f} mpg", style="bold white")
-        elif isinstance(s.fuelRate_lph, (int, float)):
-            text.append(f"{s.fuelRate_lph:.1f} L/h", style="bold white")
-        else:
-            text.append("--", style="bold white")
-        if isinstance(s.economyTrip_mpg, (int, float)):
-            text.append("  trip ", style="dim")
-            text.append(f"{s.economyTrip_mpg:.0f} mpg", style=f"bold {CYAN}")
-        return text
-
-    @staticmethod
     def _lambda_reading(s: TelemetrySnapshot) -> tuple[Text, float | None]:
         """Exhaust lambda for the Flow/Exhaust card (WP2: 21CB8001 +4).
 
@@ -1215,12 +1184,16 @@ class FoxDashApp(App[None]):
     def render_driver(self, s: TelemetrySnapshot) -> RenderableType:
         """Driver inputs with bars only on RPM and speed.
 
-        Gear and economy deliberately span the *entire* right-hand area
+        Gear and acceleration deliberately span the *entire* right-hand area
         that RPM/Speed normally divide into value + bar columns. They are
         centred in that merged space, not parked in the normal value column.
-        The session acceleration range that used to fill the last row now
-        lives in the debug view.
+        Fuel use stays in the debug view and logs: the instrument cluster
+        already shows economy.
         """
+        if isinstance(s.relativeAccelSessionMin_mps2, (int, float)) and isinstance(s.relativeAccelSessionMax_mps2, (int, float)):
+            accel_range = f"{s.relativeAccelSessionMin_mps2:+.1f}/{s.relativeAccelSessionMax_mps2:+.1f}"
+        else:
+            accel_range = "--/--"
 
         def live_row(value: str, bar: RenderableType) -> Table:
             row = Table.grid(expand=True)
@@ -1256,7 +1229,7 @@ class FoxDashApp(App[None]):
             ),
         )
         table.add_row("Gear", Align.center(Text(str(s.gear or "--"), style="bold white")))
-        table.add_row("Economy", Align.center(self._economy_text(s)))
+        table.add_row("Acceleration", Align.center(Text(accel_range, style="bold white")))
         return table
 
     def render_pressure(self, s: TelemetrySnapshot) -> RenderableType:
@@ -1367,7 +1340,7 @@ class FoxDashApp(App[None]):
             ("FAP", f"{fmt(s.dpfSoot, 3)}g {s.dpfStatus}{s.dpfTrendArrow} temp {fmt(s.fapTemp)}°C diff {fmt_pressure(s.dpfDiffProxy)}"),
             ("Regen", f"last {fmt(s.lastRegen_mi)} mi | interval {fmt(s.avg10Regen_mi)} mi | life {fmt(s.fapLifeLeft_mi)} mi"),
             ("Lambda", f"{fmt(s.lambdaValue, 3)}{' (fuel cut)' if isinstance(s.lambdaValue, (int, float)) and s.lambdaValue >= 7.999 else ''}"),
-            ("Fuel", f"{fmt(s.fuelRate_lph, 2)} L/h | now {fmt(s.economyInstant_mpg, 0)} mpg | trip {fmt(s.economyTrip_mpg, 1)} mpg, {fmt(s.tripFuel_l, 2)} L over {fmt(s.tripDistance_mi, 1)} mi"),
+            ("Fuel", f"{fmt(s.fuelRate_lph, 2)} L/h | journey avg {fmt(s.fuelRateAvg_lph, 2)} L/h | used {fmt(s.journeyFuel_l, 2)} L"),
             ("Accel", f"{signed(s.relativeAccel_mps2, 2)} m/s² | session {signed(s.relativeAccelSessionMin_mps2, 1)}/{signed(s.relativeAccelSessionMax_mps2, 1)}"),
             ("Additive", self._additive_debug_text(s)),
             ("Inj corr", f"{signed(s.inj1FlowCorr,2)} {signed(s.inj2FlowCorr,2)} {signed(s.inj3FlowCorr,2)} {signed(s.inj4FlowCorr,2)}"),
