@@ -27,15 +27,31 @@ work local, nothing deployed or pushed.
   99.5 % of running polls; it still lights the card and stays in debug.
   States: value, "fuel cut", ">8.0", "warm-up", "--". There is no warning
   colour, because lean running is normal.
-- **Economy** replaces the session acceleration range in Driver:
-  instantaneous mpg, "fuel cut", L/h when stationary, and a trip average
-  (validated at 5.52 L/100 km over 117 km).
+- **Driver card unchanged** (owner revision, 26 Nov): the acceleration /
+  deceleration range stays, because the cluster already shows mpg. Fuel use
+  is in the debug view and logs in L/h only: instantaneous, journey average,
+  and journey litres (also in the session notes). Distance and running time
+  are logged alongside, so mpg or L/100 km can be worked out afterwards.
 - **"~"** marks the Eolys % and DPF life as ECU estimates. The regen
   countdown is kept and documented as distance-scheduled.
 - **Cue fix:** "Good lift" instead of "Shift up" during fuel-cut engine
   braking (7,286 recorded polls).
 - Not on the normal dashboard, and checked: the misread "filtered ambient"
   and the four constants.
+
+## Fuel parameters and the distance counter
+
+- **No ECU fuel value.** All 209 byte/word fields of the five polled
+  responses were tested. None reports a fuel rate, an economy figure or a
+  fuel-used counter, so FoxDash's figure stays a calculation from the
+  injected quantity (`wp2-ecu-findings.md` §5d).
+- **Distance counter vs odometer.** The last capture reads 162,696 km. Your
+  169,000–172,200 km today needs ≥ 43–66 km/day since then. It isn't miles
+  and isn't a replacement-DPF count, so it is consistent with the odometer
+  (one side-by-side reading confirms it, V3).
+- **DPF life.** The ECU's DPF life estimate counts down to ~175,900 km on
+  this counter: roughly 3,700–6,900 km (2,300–4,300 mi) left from today's
+  odometer. What happens at zero isn't in the data (§5e).
 
 ## Score review
 
@@ -46,8 +62,8 @@ only the fuel-cut cue changed.
 - Engine demand is effectively injected fuel (r 0.964): kept.
 - The DPF Δp strain penalty mainly re-penalises high flow: documented and
   kept (no clogged-filter data to calibrate a replacement).
-- Lambda and fuel-per-km are not used in scores: shown instead, with the
-  reasons in `wp2-score-review.md`.
+- Lambda and fuel-per-km are not used in scores: lambda is shown, fuel
+  use is logged, with the reasons in `wp2-score-review.md`.
 
 ## Performance: final build vs `bdae72c`
 
@@ -65,7 +81,7 @@ not Pi measurements.
 
 ## Validation
 
-- 178 automated tests pass (118 at baseline). All smoke tests pass;
+- 180 automated tests pass (118 at baseline). All smoke tests pass;
   `smoke_test_regime_training` passes with its declared dependencies
   (pandas 3.1.1, scikit-learn 1.9.1) and now reports a clear skip without
   them.
@@ -80,10 +96,10 @@ not Pi measurements.
 
 | Item | Status |
 |---|---|
-| Pi-side behaviour (CPU, poll rate, silent-ECU recovery, readability of the new rows, lambda warm-up, economy vs fill-ups, D1 durability) | Hardware checks H1–H14, in the order in `deployment-plan.md` |
+| Pi-side behaviour (CPU, poll rate, silent-ECU recovery, readability of the new rows, lambda warm-up, fuel use vs fill-ups, D1 durability) | Hardware checks H1–H14, in the order in `deployment-plan.md` |
 | Soot unit: grams vs percent of capacity | Grams retained; one Diagbox/FAP-app reading would settle it (V1) |
 | A/C pressure ~2.8 bar below refrigerant saturation | Gauge check (V2) |
-| Distance counter: odometer or DPF km | Compare with the cluster (V3) |
-| Economy uses an assumed diesel density (0.835 kg/L, ±1.5 %) | H11 will calibrate it if needed |
+| Distance counter: consistent with the odometer | One side-by-side reading with the cluster (V3) |
+| Fuel use relies on an assumed diesel density (0.835 kg/L, ±1.5 %) | H11 will calibrate it if needed |
 | Unidentified bytes: CC +11, CB +32/+33, CA +33/34 scale, C9 +29 | Targeted captures (V6) |
 | Replacing MAP (redundant with Boost) | Left as is; no better measurement needs the slot. Yours to decide if wanted. |

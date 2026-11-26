@@ -76,7 +76,8 @@ Deferred (with justification).
 | D4 | Alert persistence | **Rejected:** no persistence, smoothing or hysteresis; immediate deviation feedback is intended. Flow threshold correction accepted, to be documented. | Closed: documented (wp2-ecu-findings §5a); immediacy tested (`4424d44`) |
 | O-1 | Inferred units (soot g) | **Retain** physically plausible inferred units; classify confirmed / inferred / unknown; investigate competing interpretations | Closed: unit classes in catalogue; soot g×0.001 supported (13–65 mg/km) |
 
-| — | Dashboard (WP2 discoveries) | Lambda + warm-up, Economy, "~" estimates, fuel-cut cue | Validated (`4166b0f`, `2a5bfff`, `4ad44eb`); screenshots in `screens/` |
+| — | Dashboard (WP2 discoveries) | Lambda + warm-up, "~" estimates, fuel-cut cue | Validated (`4166b0f`, `2a5bfff`, `4ad44eb`); screenshots in `screens/` |
+| — | Fuel use revision (owner, 2026-11-26) | Restore the Driver acceleration range; fuel in L/h only (instant, journey average, journey litres) in debug and logs; keep data for later mpg / L/100 km; look for ECU fuel parameters; check the distance counter against the odometer (169,000–172,200 km) | Done (`d2f6371`): no ECU fuel parameter exists; counter consistent with the odometer; DPF life end-point ~175,900 km (wp2-ecu-findings §5d–e) |
 | — | Scores review | Every score re-scored on all polls; one cue fixed; scores otherwise identical | Validated (`wp2-score-review.md`) |
 | — | Regime-training smoke | Passes with declared deps (pandas 3.1.1, scikit-learn 1.9.1); now skips clearly without | Validated (`d2b00b6`) |
 | — | Independent final review | No high/medium findings; 3 low fixed | Validated (`4ad44eb`) |
@@ -122,6 +123,8 @@ Additional owner requests (same date):
 | `02c8afc` | — | docs: hardware checks H9–H14 |
 | `7ee52a1` | — | docs: owner-decision ledger; soot-rate evidence |
 | `360cb6b` | — | docs: final reports, screenshots, evidence, summary |
+| `4947a17` | — | docs: close the programme ledger |
+| `d2f6371` | rev | feat(fuel): Driver acceleration row restored; fuel use in L/h only |
 
 ## Reproducing the WP1 evidence
 
@@ -145,8 +148,8 @@ python tools/ecu/analyse.py CORPUS_DIR docs/review/data/ecu_evidence.json
 
 ## Next action
 
-Programme complete locally (2026-11-26). Final validation on the committed
-tree: 178 tests pass, all smoke tests pass (regime training with its
+Programme complete locally (2026-11-26), including the owner's fuel-use
+revision. Final validation on the committed tree: 180 tests pass, all smoke tests pass (regime training with its
 declared dependencies), and three recorded journeys replay cleanly. Both
 HTML reports carry the final benchmarks and screenshots. Next is the
 separate deployment and hardware-validation phase (`deployment-plan.md`,

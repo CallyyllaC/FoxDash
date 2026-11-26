@@ -14,7 +14,7 @@ also the rollback image. This plan is for the owner to carry out.
 | Feedback | Flow-card air-mass alert uses max(55 mg, 11 % of target) | Flow card alerts about half as often |
 
 | Owner decisions | D1 5 s background fsync; D3 bar snap + settled-card skip; D2 pulses and D4 immediate feedback unchanged by design | Lower reader/UI CPU; visuals effectively identical |
-| ECU-driven dashboard | Lambda replaces AirMix; Economy replaces the session acceleration range; "~" on Eolys and DPF life; fuel-cut cue | See `docs/review/screens/after/` |
+| ECU-driven dashboard | Lambda replaces AirMix; Driver card unchanged (acceleration range kept); fuel use in L/h in debug and logs; "~" on Eolys and DPF life; fuel-cut cue | See `docs/review/screens/after/` |
 
 Configuration, launchers, kiosk session, boot theme, power management and
 the backlight/sudo rules are **unchanged**, so no setup script needs to be
@@ -54,8 +54,8 @@ Run these in order; each has a pass criterion in `hardware-validation.md`.
 | C. Stop and restart | H3 (silent-ECU recovery): ignition off ~5 s, then ~20 s, both inside the 60 s countdown | Watch for "ECU silent … re-initialising adapter" |
 | D. Fill test (optional, spare card or loop file) | H4 | Run FoxDash with `--log-dir` on a nearly full small filesystem |
 | D2. Readability and new rows | H9, H10, H13, H14 | During steps A–C |
-| D3. Fuel economy | H11 | Across the next fill-ups |
-| E. Over the following weeks | WP2 V1–V6: soot units, A/C gauge, odometer, third regeneration at 1000 km, Eolys top-up, targeted captures | Each settles an open catalogue item |
+| D3. Fuel use | H11 | Across the next fill-ups |
+| E. Over the following weeks | WP2 V1–V6: soot units, A/C gauge, odometer (one side-by-side reading), third regeneration at 1000 km, Eolys top-up, targeted captures | Each settles an open catalogue item |
 
 ## 5. Measurement commands (Pi)
 

@@ -87,7 +87,7 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; max-width: 80ch; }
     <div class="tile"><div class="num" id="t-polls"></div><div class="lbl">polls analysed (all five requests answered)</div></div>
     <div class="tile"><div class="num">2,352 km</div><div class="lbl">driven across 73 captures, 17 Jun – 4 Jul 2026</div></div>
     <div class="tile"><div class="num">0</div><div class="lbl">wrong offsets, widths or scalings found among the 92 decoded fields</div></div>
-    <div class="tile"><div class="num">2 new rows</div><div class="lbl">lambda and fuel economy on the dashboard; one wrong cue fixed; scores otherwise identical on every poll</div></div>
+    <div class="tile"><div class="num">1 new row</div><div class="lbl">lambda on the dashboard; fuel use logged in L/h; one wrong cue fixed; scores otherwise identical on every poll</div></div>
   </div>
 </section>
 
@@ -200,7 +200,7 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; max-width: 80ch; }
   <div class="tablewrap"><table><thead><tr><th>Change</th><th>Why</th><th>Where</th></tr></thead><tbody>
     <tr><td><b>Lambda</b> replaces the AirMix row</td><td>A confirmed new measurement. The air mixer reads 0 % in 99.5 % of running polls; it still lights the card when it misses its target. No warning colour: lean running is normal.</td><td>Flow / Exhaust</td></tr>
     <tr><td>Lambda <b>warm-up</b></td><td>After each start the ECU reports a fixed 1.03–1.05 until the sensor responds (median 5 s, up to 151 s). Masked readings agree with air/fuel 29 % of the time, ready ones 96.5 %.</td><td>Flow / Exhaust</td></tr>
-    <tr><td><b>Economy</b> replaces the session acceleration range</td><td>Fuel use from injected quantity × rpm: 5.52 L/100 km (51.2 mpg) on a 117 km journey, matching the offline integration. "fuel cut" on overrun; L/h when stationary; trip average.</td><td>Driver (range moved to debug)</td></tr>
+    <tr><td>Fuel use in <b>L/h</b>, journey litres</td><td>Calculated from injected quantity × rpm; no ECU field reports it. The cluster already shows mpg, so the Driver card keeps its acceleration range (owner revision).</td><td>Debug, logs, session notes</td></tr>
     <tr><td>"~" on Eolys % and DPF life</td><td>Both are ECU estimates: remaining = 940 − dosed; life moves in ~120 km steps.</td><td>DPF footer</td></tr>
     <tr><td>"Good lift" instead of "Shift up" in fuel-cut engine braking</td><td>No fuel is burned; see the score review below.</td><td>Cue strip, LED marker</td></tr>
     <tr><td>Additive "dosed since reset"</td><td>The field is the additive dosed, not physical deposits.</td><td>Debug</td></tr>
@@ -258,10 +258,27 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; max-width: 80ch; }
   </tbody></table></div>
 </section>
 
+<section aria-labelledby="fuel">
+  <h2 id="fuel">Fuel use and the distance counter</h2>
+  <p>The cluster already shows instantaneous and trip mpg, so the Driver card keeps its acceleration range. Fuel use is calculated from the injected quantity and recorded in L/h whatever the speed: instantaneous, journey average, and journey litres, with distance and running time alongside so mpg or L/100 km can be worked out later. On two 117 km recorded journeys this gives 6.42 L and 6.46 L (5.47 and 5.50 L/100 km).</p>
+  <div class="tablewrap"><table><thead><tr><th>Directly reported fuel value?</th><th>Best candidates in all 209 byte/word fields</th><th>Result</th></tr></thead><tbody>
+    <tr><td>Instantaneous rate</td><td>Injected quantity (an input, r 0.96); boost pressures and air-mass target (0.90–0.95)</td><td class="st no">None beyond the inputs</td></tr>
+    <tr><td>Economy (L/100 km, km/L)</td><td>Injected quantity (0.75); lambda (0.68)</td><td class="st no">None</td></tr>
+    <tr><td>Fuel-used counter</td><td>Only distance counters climb within a journey (growth r 0.997 with km and fuel alike)</td><td class="st no">None</td></tr>
+  </tbody></table></div>
+  <div class="tablewrap"><table><thead><tr><th>Distance counter (CB +34)</th><th>km</th><th>mi</th></tr></thead><tbody>
+    <tr><td>Last capture (file date 4 Jul 2026)</td><td class="num">162,696</td><td class="num">101,094</td></tr>
+    <tr><td>Owner's odometer, 26 Nov 2026</td><td class="num">169,000–172,200</td><td class="num">105,000–107,000</td></tr>
+    <tr><td>Needed since the last capture (≤ 145 days)</td><td class="num">6,304–9,504</td><td class="num">≥ 43–66 km/day</td></tr>
+    <tr><td>DPF life left + counter, every capture</td><td class="num">175,900 ± 230</td><td class="num">~109,300</td></tr>
+  </tbody></table></div>
+  <p style="color:var(--ink-2);font-size:14px">The counter is consistent with the odometer. In miles it would already be 55,000 above the cluster, and a count from a replaced DPF would sit far below it. A count from an original DPF would read the same, so one side-by-side reading settles it (V3). Capture dates only bound the timing, because the Pi resumes a saved clock at boot. The ECU's DPF life estimate counts down to ~175,900 km on this counter: about 3,700–6,900 km (2,300–4,300 mi) from today's odometer.</p>
+</section>
+
 <section aria-labelledby="logic">
   <h2 id="logic">Effect on FoxDash, in one list</h2>
   <ul>
-    <li><b>Dashboard:</b> Lambda (with fuel-cut and warm-up states) and Economy rows; "~" on ECU estimates; the debug view gains fuel, acceleration and additive-dosed lines.</li>
+    <li><b>Dashboard:</b> Lambda row (with fuel-cut and warm-up states); "~" on ECU estimates; Driver card as before. The debug view gains fuel (L/h), acceleration and additive-dosed lines.</li>
     <li><b>Cue:</b> "Good lift" instead of "Shift up" during fuel-cut engine braking (7,286 recorded polls).</li>
     <li><b>Flow-card alert:</b> the Flow-score tolerance max(55 mg, 11 % of target) while fuel is injected; 11.3 % of driving instead of 43 %. Deviation feedback stays immediate (D4).</li>
     <li><b>Decoding:</b> lambda identified; RPM/speed fall back across responses; four constants and the misread "filtered ambient" relabelled.</li>
@@ -274,7 +291,7 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; max-width: 80ch; }
   <div class="tablewrap"><table><thead><tr><th>ID</th><th>Question</th><th>How to settle it</th></tr></thead><tbody>
     <tr><td class="mono">V1</td><td>Soot is shown as grams at 0.001, the best-supported unit (accumulation 13–65 mg/km). Percent of capacity is the untested alternative.</td><td>Read Diagbox or the FAP app at the same moment</td></tr>
     <tr><td class="mono">V2</td><td>A/C pressure reads ~2.8 bar under refrigerant saturation at ambient.</td><td>Gauge on the high-side port with the engine off</td></tr>
-    <tr><td class="mono">V3</td><td>Is the distance counter the odometer or km since the DPF was fitted?</td><td>Compare with the instrument cluster</td></tr>
+    <tr><td class="mono">V3</td><td>The distance counter is consistent with the odometer; a count from an original DPF would read the same.</td><td>Cluster odometer and logged counter at the same moment</td></tr>
     <tr><td class="mono">V4</td><td>Does a third regeneration also start at 1000 km?</td><td>Next regeneration while logging</td></tr>
     <tr><td class="mono">V5</td><td>Additive units and the 940 reference.</td><td>Record before and after an Eolys top-up and reset</td></tr>
     <tr><td class="mono">V6</td><td>Unidentified moving bytes: CC +11, CB +32/+33, CA +33/34, C9 +29.</td><td>Targeted captures through a forced regeneration and a cold soak</td></tr>
@@ -496,11 +513,11 @@ document.getElementById("const-rows").innerHTML = Object.entries(E.constants).ma
 const SCENES = [["cruise", "Steady motorway cruise"], ["accel", "Hard acceleration"], ["overrun", "Overrun fuel cut"], ["regen", "Active regeneration"],
   ["cold_idle", "Cold-start idle"], ["unavailable", "21CC8001 missing"], ["power", "Shutdown countdown"]];
 const SCENE_NOTES = {
-  cruise: "Economy now reads the live mpg beside the journey average; Lambda replaces the AirMix row that read 0 %.",
-  accel: "Boost and air behind request light the pressure and flow cards immediately (unchanged, D4). Economy drops to the low teens while accelerating.",
-  overrun: "No fuel is injected: both Lambda and Economy say \"fuel cut\" instead of 8.000 or an infinite mpg.",
+  cruise: "Lambda replaces the AirMix row that read 0 %. The Driver card is unchanged; fuel use is in the debug view and logs.",
+  accel: "Boost and air behind request light the pressure and flow cards immediately (unchanged, D4). Lambda falls as fuelling rises.",
+  overrun: "No fuel is injected: Lambda says \"fuel cut\" instead of its 8.000 saturation value.",
   regen: "Active regeneration (status 0x1C, ~570 °C). Eolys and DPF life carry \"~\" because both are ECU estimates.",
-  cold_idle: "Lambda shows \"warm-up\" while the ECU still reports its post-start default; stationary economy is shown as litres per hour.",
+  cold_idle: "Lambda shows \"warm-up\" while the ECU still reports its post-start default.",
   unavailable: "With 21CC8001 silent, gear and pedal are missing and scores are withheld, but RPM, speed, lambda and fuel use still come from the other responses.",
   power: "The ignition countdown still takes over the cue strip exactly as before; nothing else moves.",
 };
@@ -568,7 +585,7 @@ const SF = [
   ["Flow vs Delivery", `r ${S.flow_vs_delivery}; separate scores by design; kept`, "low"],
   ["DPF Δp strain", `Fires at ${S.dpf_strain.flow_ratio}× median flow but only ${S.dpf_strain.restriction_ratio}× restriction; documented, kept`, "mid"],
   ["Lambda in scores", `r ${S.lambda_vs_scores.demand} with demand, ${S.lambda_vs_scores.efficiency} with efficiency; rejected, shown as a measurement`, "low"],
-  ["Fuel per km as score", "Rewards coasting, punishes any acceleration; rejected, shown as Economy", "low"],
+  ["Fuel per km as score", "Rewards coasting, punishes any acceleration; rejected, logged in L/h", "low"],
 ];
 document.getElementById("score-findings").innerHTML = SF.map(([a, b, c]) => `<tr><td><span class="chip ${c}">${a}</span></td><td>${b}</td></tr>`).join("");
 

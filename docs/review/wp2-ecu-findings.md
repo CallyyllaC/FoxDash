@@ -121,7 +121,7 @@ value is not ambient, and four constants carried measurement labels.
 **Downstream effects of the changes.** The flow-card alert lights far less
 often (11.3 % of recorded driving instead of 43 %). Logs gain appended
 columns (`lambda` in the decoded CSV; `lambdaValue`, `lambdaReady` and the
-fuel-economy fields in the UI CSV). The schema confidence values change, and
+fuel-use fields in the UI CSV, §5d). The schema confidence values change, and
 the constant bytes now appear in the unknown-byte log. Historical captures
 were not modified; the derived evidence is in `data/ecu_evidence.json`
 and `data/score_review.json`.
@@ -160,7 +160,7 @@ feedback (D4), and it is unchanged.
 |---|---|---|
 | **Lambda replaces the AirMix row** in Flow / Exhaust | Lambda is a confirmed new measurement. The air mixer reads 0 % in 99.5 % of running polls; it still lights the card when it misses its target and stays in the debug view. Lean running is normal for a diesel, so lambda carries no warning colour. | Normal: number, "fuel cut", ">8.0", "warm-up", "--" |
 | **Lambda warm-up** | After every start the ECU reports a fixed default (1.03–1.05; raw O₂ signal ~2026) until the sensor first responds (median 5 s, up to 151 s over 81 starts); readings then converge on air/fuel over 34–284 s from a cold start. Masked readings agree with air/fuel only 29 % of the time, ready ones 96.5 %. The raw value is still logged. | Normal: "warm-up" |
-| **Economy replaces the session acceleration range** in Driver | Fuel rate from injected quantity × rpm is the most driver-relevant measurement the investigation unlocked (5.52 L/100 km = 51.2 mpg on a 117 km journey, matching the offline integration). The acceleration range moves to the debug view. | Normal: mpg (moving), "fuel cut", L/h (stationary), trip mpg; debug: fuel line |
+| ~~Economy replaces the session acceleration range~~ **Reversed 2026-11-26** | The cluster already shows instantaneous and trip mpg. The Driver card keeps its acceleration/deceleration range; fuel use is L/h only, in debug and logs (§5d). | Normal: Acceleration (original); debug: fuel line |
 | **Regeneration countdown** kept with "~" | Regenerations are distance-scheduled (~1000 km) but other triggers may exist; still shown as an estimate | Normal |
 | **Eolys "~%" and DPF life "~k mi"** | Both are ECU estimates (remaining = 940 − dosed; life moves in ~120 km steps) | Normal |
 | **Additive wording** | "dosed since reset" instead of physical "deposits" | Debug |
@@ -177,6 +177,82 @@ See `wp2-score-review.md`. One defect was fixed: no "shift up" cue during
 overrun fuel cut (7,286 polls). Every score is otherwise identical on all
 127,599 recorded polls.
 
+### 5d. Fuel use: calculated, because the ECU reports none (owner revision 2026-11-26)
+
+The owner reversed the Economy row. The instrument cluster already shows
+instantaneous and trip mpg, so FoxDash should not spend a Driver-card row on
+it. The session acceleration/deceleration range is back in its original
+place (`d2f6371`). Fuel use stays in the debug view and the logs, in one
+unit whatever the road speed:
+
+| Field (UI log) | Meaning |
+|---|---|
+| `fuelRate_lph` | Instantaneous, L/h; 0 on overrun fuel cut, never switched to mpg or L/100 km |
+| `fuelRateAvg_lph` | Journey litres ÷ engine-running hours; blank for the first minute |
+| `journeyFuel_l` | Journey total, litres; also written to the session notes at close |
+| `journeyDistance_km`, `journeyRunTime_s` | Integrated over the same intervals as the fuel, so L/100 km = fuel ÷ km × 100 and mpg = 282.481 ÷ that can be worked out later, for the journey or any window of the log |
+
+The earlier `economyInstant_mpg`, `economyTrip_mpg`, `tripFuel_l` and
+`tripDistance_mi` columns are gone. They were added in this programme and
+never deployed. Debug line: `Fuel  2.87 L/h | journey avg 3.89 L/h | used
+6.42 L`. On the two 117 km recorded journeys: 6.42 L and 6.46 L, journey
+averages 3.9 and 4.0 L/h, i.e. 5.47 and 5.50 L/100 km afterwards. Scores
+are unchanged: fuel use never fed them.
+
+**Is there a directly reported fuel parameter?** FoxDash only ever polled
+the five PSA blocks 21C9–21CD (no standard OBD fuel-rate PID was ever
+requested). `tools/ecu/fuel_and_distance.py` tests every byte and 16-bit
+word in all five (209 fields) for each way a fuel value could appear:
+
+| Kind | Test | Best candidates | Result |
+|---|---|---|---|
+| Instantaneous rate (mg/s, L/h) | Follows injFlow × rpm better than injFlow or rpm alone | C9 +14 injected quantity (r 0.962, an input); CA +6/+8 boost pressures (0.947 / 0.913); CA +37 air-mass target (0.903) | **None.** The best gain over the inputs is +0.09, from a known boost pressure, not a fuel quantity |
+| Economy (L/100 km, km/L) | Follows rate ÷ speed or its inverse while moving | injFlow itself (r 0.75); lambda vs km/L (0.675) | **None** |
+| Cumulative fuel counter | Only counts up within a journey; growth per capture follows fuel burnt | CB +34/35 distance counter (r 0.997 with fuel *and* with km); CB +28 km since regeneration | **None.** The only counters are distance counters; their growth follows km exactly as much as fuel |
+
+The additive-dosed counter (CB +21) moves only at refuelling, in 1 mL
+steps. It follows fuel *added*, not burnt, and is far too coarse to measure
+consumption. FoxDash's figure therefore remains a calculation from the
+injected quantity, with the ±1.5 % density assumption (H11 calibrates it
+against fill-ups).
+
+### 5e. Distance counter against the odometer
+
+The owner reads 105,000–107,000 mi (169,000–172,200 km) on the cluster on
+2026-11-26.
+
+| | km | mi |
+|---|---|---|
+| Counter, first capture (file date 17 Jun 2026) | 160,344 | 99,633 |
+| Counter, last capture (file date 4 Jul 2026) | 162,696 | 101,094 |
+| Owner's odometer, 26 Nov 2026 | 169,000–172,200 | 105,000–107,000 |
+| Driven since the last capture, if the counter is the odometer | 6,304–9,504 | 3,917–5,906 |
+
+- **Dates.** File dates are not reliable across captures (§7): on "21 June"
+  six ~117 km journeys run back-to-back, each starting as the previous one
+  ends, which is the Pi resuming a saved clock at boot. That clock can only
+  lag, so the last capture was on or after 4 July: at most 145 days ago.
+  The difference needs ≥ 43–66 km a day since then (≥ 16,000–24,000 km a
+  year), ordinary use for a car that does 117 km runs.
+- **Alternatives ruled out.** In miles the counter would already read
+  162,696 mi, 55,000 above the cluster. Counting from a replacement DPF, it
+  would sit far below the odometer.
+- **Conclusion.** The value is consistent with the vehicle odometer in km,
+  with 8 km steps. A counter since an original, never-replaced DPF would
+  read the same, so this is "consistent", not confirmed. V3 now has a sharp
+  test: note the cluster odometer and the logged `fapDistance_mi` at the
+  same moment. They should agree to within ~5 mi.
+- **DPF life end-point.** DPF life left + this counter = **175,900 km**
+  (175,664–176,120, i.e. within the 120 km life steps) in every capture. The
+  ECU's life estimate counts down 1:1 toward a fixed point at ~175,900 km
+  (~109,300 mi). If the counter is the odometer, today's reading leaves
+  about **3,700–6,900 km (2,300–4,300 mi)** on that estimate. What the ECU
+  does when it reaches zero (a service warning, an additive or filter
+  service) is not in the data. The dashboard footer already shows the
+  figure with "~".
+
+Evidence: `data/fuel_distance.json`.
+
 ## 6. Open items
 
 - **O-1 Soot unit (owner: retain).** Grams at 0.001 is retained and now
@@ -184,6 +260,9 @@ overrun fuel cut (7,286 polls). Every score is otherwise identical on all
   capacity remains an untested alternative (V1).
 - **O-2 D4 (owner: rejected).** No persistence or smoothing; immediate
   deviation feedback is intended.
+- **O-4 Distance counter (V3).** Consistent with the odometer (§5e); one
+  side-by-side reading confirms it. The DPF life estimate ends at ~175,900 km
+  on this counter.
 - **O-3** Unknown bytes worth a targeted capture: CC +11, CB +32, CB +33,
   CA +33/34 scale, C9 +29 (catalogue V6).
 

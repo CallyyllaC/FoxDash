@@ -96,7 +96,7 @@ in 71–88 % of polls; RPM copies differ by a median 3–5 rpm, reflecting the
 | 30–31 | u16, km | 1001 constant | Regeneration interval, or the average of recent intervals (indistinguishable here) | Unchanged across two recorded regenerations, which both began ~0.6 km after bytes 28–29 reached 1000. Odometer minus bytes 28–29 implies regenerations at 159,479 / 160,482 / 161,480 / 162,482 km: one every ~1,000 km. An average of such intervals would also read ≈1001. | Avg10regen ("average of last 10") | Probable (≈ interval); "average" neither confirmed nor refuted |
 | 32 | u8, % | 0–100 | Unknown regen-related ratio: 100 most of the time, drops during one regeneration and at session start | ρ = 0.73 with speed | ShortTermRegenCapacity | Candidate |
 | 33 | u8 | 78–84 | Slow-moving index | Changes between journeys only | LongTermRegenCapacity | Candidate |
-| 34–36 | u24, km | 160,344–162,696 | Distance counter (odometer or DPF km), 8 km steps | Matches integrated speed to 1.1 % | FAPdistance | **Confirmed** (unit) |
+| 34–36 | u24, km | 160,344–162,696 | Distance counter, 8 km steps; value consistent with the vehicle odometer | Matches integrated speed to 1.1 %; the owner's 169,000–172,200 km on 26 Nov 2026 needs ≥ 43–66 km/day since the last capture; not miles, not a replacement-DPF count. DPF life left + counter = 175,900 km in every capture | FAPdistance | **Confirmed** (unit); odometer **probable** (V3) |
 
 ## 21CC8001 — pedals / gear / electrical / status
 
@@ -162,7 +162,7 @@ supported unit.
 | **DPF soot** | **g** (×0.001) | **Inferred; retained** | See analysis below |
 | Additive remaining / dosed | mL | Inferred (FAP-app convention) | ~4.7 per 1,000 km, matching an owner's published FAP-app figures |
 | Ash index, regen ratio bytes, CC +11 | — | Unknown | No supported unit |
-| Fuel rate / economy (derived) | L/h, mpg | Inferred | Injected quantity × rpm × 4 cylinders at an assumed 0.835 kg/L diesel density (EN 590: 0.82–0.845, ±1.5 %) |
+| Fuel rate and journey fuel (derived) | L/h, L | Inferred | Injected quantity × rpm × 4 cylinders at an assumed 0.835 kg/L diesel density (EN 590: 0.82–0.845, ±1.5 %). No ECU field reports fuel rate, fuel total or economy (all 209 byte/word fields tested; `wp2-ecu-findings.md` §5d) |
 
 ### Soot unit: competing interpretations
 
@@ -188,7 +188,7 @@ Eolys-assisted burn, so a low soot mass at the trigger is plausible.
 |---|---|---|
 | V1 | Soot scale (g or %) | Read the same moment with Diagbox, or the FAP app, alongside FoxDash |
 | V2 | A/C pressure offset | Gauge on the high-side port, engine off, next to the FoxDash reading |
-| V3 | Distance counter: odometer or DPF km | Compare with the instrument-cluster odometer |
+| V3 | Distance counter: odometer (probable) or km since an original DPF | Note the cluster odometer and logged `fapDistance_mi` at the same moment; odometer if within ~5 mi |
 | V4 | Regeneration interval 1001 km | Observe a third regeneration start at LastRegen = 1000 |
 | V5 | Additive units and 940 reference | After an Eolys top-up and counter reset, record the new values |
 | V6 | 21CC8001 +11 and 21CB8001 +32/+33 | Log through a forced regeneration (Diagbox) and a cold soak |
