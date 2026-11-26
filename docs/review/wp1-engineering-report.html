@@ -76,21 +76,21 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; max-width: 78ch; }
   <div class="eyebrow">Work package 1 · Engineering review and optimisation</div>
   <h1>FoxDash Engineering Review</h1>
   <div class="meta">
-    <span>Baseline <code>bdae72c</code> → <code>6fef0c9</code></span>
+    <span>Baseline <code>bdae72c</code> → <code>02c8afc</code> (incl. owner decisions)</span>
     <span>2026-11-25</span>
     <span>PSA SID807 · Raspberry Pi Zero 2 W target</span>
     <span>Offline only: no Pi access, no deployment</span>
   </div>
-  <p class="lede">The whole application was reviewed against 73 recorded ECU captures (128,061 polls, 724,084 command responses, about 27 hours of engine time). Eight defects were fixed with regression tests. Five performance changes were made, each verified to give output identical to the baseline before it was measured.</p>
+  <p class="lede">The whole application was reviewed against 73 recorded ECU captures (128,061 polls, 724,084 command responses, about 27 hours of engine time). Eight defects were fixed with regression tests. Five performance changes were each verified to give output identical to the baseline before being measured. Two owner-approved changes followed: a 5-second background log sync (D1), and bar snapping that is indistinguishable in practice (D3).</p>
 </header>
 
 <section aria-labelledby="sum">
   <h2 id="sum">At a glance</h2>
   <div class="tiles">
-    <div class="tile"><div class="num">8</div><div class="lbl">defects fixed, 1 high severity</div></div>
-    <div class="tile"><div class="num">−43 %</div><div class="lbl">telemetry pipeline CPU per poll (reader, logging, scoring, LEDs)</div></div>
-    <div class="tile"><div class="num">−10.5 %</div><div class="lbl">dashboard UI-thread time per 10 Hz tick</div></div>
-    <div class="tile"><div class="num">118 → 146</div><div class="lbl">automated tests, all passing</div></div>
+    <div class="tile"><div class="num">8</div><div class="lbl">defects fixed (1 high), plus 6 low-severity review follow-ups</div></div>
+    <div class="tile"><div class="num">−44 %</div><div class="lbl">telemetry pipeline CPU per poll (reader, logging, scoring, LEDs)</div></div>
+    <div class="tile"><div class="num">0</div><div class="lbl">fsyncs left on the ECU reader thread (was 1.57 per poll)</div></div>
+    <div class="tile"><div class="num">118 → 178</div><div class="lbl">automated tests, all passing</div></div>
   </div>
   <p class="note">All timings were taken on a desktop (AMD Ryzen, Python 3.14, Windows). They compare the same recorded inputs before and after a change and are not Raspberry Pi measurements. The Pi checks are listed under hardware validation.</p>
 </section>
@@ -116,34 +116,37 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; max-width: 78ch; }
 
 <section aria-labelledby="perf">
   <h2 id="perf">Performance</h2>
-  <p>Each component's CPU per second of driving, at the recorded rates: one poll every ~0.75 s, LEDs at 50 Hz, dashboard at 10 Hz. Medians of three interleaved before/after runs on a 96-minute recorded journey.</p>
+  <p>Each component's CPU per second of driving, at the recorded rates: one poll every ~0.75 s, LEDs at 50 Hz, dashboard at 10 Hz. Medians of three interleaved runs of the final build against <code>bdae72c</code> on a 96-minute recorded journey (desktop, not Pi).</p>
   <figure>
     <div class="legend"><span><i class="sw" style="background:var(--base)"></i>Baseline <code>bdae72c</code></span><span><i class="sw" style="background:var(--now)"></i>After review</span></div>
     <div class="chart" id="c-budget"></div>
-    <figcaption>The dashboard UI is about 95 % of FoxDash's CPU. Telemetry processing fell 29 % and the LED worker 69 %, but they were already small. Most of the UI cost comes from visual design choices (below).</figcaption>
+    <figcaption>The dashboard UI is the bulk of FoxDash's CPU, and it is now 13 % lighter. Telemetry processing fell 47 % and the LED worker 67 %. The colour pulses that make up much of the remaining UI cost were kept by owner decision D2.</figcaption>
   </figure>
   <div style="display:grid;gap:16px">
     <figure>
       <h3>Per poll, reader thread</h3>
       <div class="legend"><span><i class="sw" style="background:var(--base)"></i>Baseline</span><span><i class="sw" style="background:var(--now)"></i>After</span></div>
       <div class="chart" id="c-stages"></div>
-      <figcaption>µs per ECU poll. Logging did one flush syscall per row (~39 per poll). It now flushes once per poll and produces byte-identical files.</figcaption>
+      <figcaption>µs per ECU poll. Logging did one flush syscall per row (~39 per poll) and fsynced on this thread. It now flushes once per poll, with byte-identical files, and a background thread syncs every 5 s (D1).</figcaption>
     </figure>
     <figure>
       <h3>Per 10 Hz tick, UI thread</h3>
       <div class="legend"><span><i class="sw" style="background:var(--base)"></i>Baseline</span><span><i class="sw" style="background:var(--now)"></i>After</span></div>
       <div class="chart" id="c-ui"></div>
-      <figcaption>ms per tick. Alert cards no longer re-assign unchanged styles on every pulse, and the dither texture is rasterised once.</figcaption>
+      <figcaption>ms per tick. Alert cards no longer re-assign unchanged styles on every pulse, the dither texture is rasterised once, and settled cards are not rebuilt (D3).</figcaption>
     </figure>
   </div>
   <div class="tablewrap"><table>
     <thead><tr><th>Measurement</th><th class="num">Baseline</th><th class="num">After</th><th class="num">Change</th></tr></thead>
     <tbody>
-      <tr><td>Logging per poll (µs)</td><td class="num">1,595</td><td class="num">1,053</td><td class="num">−34 %</td></tr>
+      <tr><td>Logging per poll, reader thread (µs)</td><td class="num">1,359</td><td class="num">475</td><td class="num">−65 %</td></tr>
+      <tr><td>Logging per poll, p95 (µs)</td><td class="num">2,145</td><td class="num">560</td><td class="num">−74 %</td></tr>
       <tr><td>Write syscalls per poll</td><td class="num">~39</td><td class="num">~5</td><td class="num">−87 %</td></tr>
-      <tr><td>fsync per poll</td><td class="num">1.57</td><td class="num">1.29</td><td class="num">−18 %</td></tr>
-      <tr><td>LED worker per 50 Hz tick (µs)</td><td class="num">75</td><td class="num">22</td><td class="num">−70 %</td></tr>
-      <tr><td>Text-to-strip conversions per UI tick</td><td class="num">3.44</td><td class="num">2.77</td><td class="num">−19.5 %</td></tr>
+      <tr><td>fsync on the reader thread per poll</td><td class="num">1.57</td><td class="num">0</td><td class="num">−100 %</td></tr>
+      <tr><td>LED worker per 50 Hz tick (µs)</td><td class="num">74</td><td class="num">24</td><td class="num">−67 %</td></tr>
+      <tr><td><code>refresh_dashboard</code> per UI tick (ms)</td><td class="num">1.66</td><td class="num">1.05</td><td class="num">−37 %</td></tr>
+      <tr><td>UI thread per tick (ms)</td><td class="num">5.09</td><td class="num">4.44</td><td class="num">−13 %</td></tr>
+      <tr><td>Text-to-strip conversions per UI tick</td><td class="num">3.44</td><td class="num">2.69</td><td class="num">−22 %</td></tr>
       <tr><td>Journey archiving at boot, 55 MB journey (CPU s)</td><td class="num">1.28</td><td class="num">0.69</td><td class="num">−46 %</td></tr>
       <tr><td>Archive size (fraction of raw)</td><td class="num">0.1267</td><td class="num">0.1289</td><td class="num">+1.6 %</td></tr>
     </tbody>
@@ -151,18 +154,21 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; max-width: 78ch; }
 </section>
 
 <section aria-labelledby="dec">
-  <h2 id="dec">Decisions for you</h2>
-  <p>These would save more CPU but change how the dashboard looks or how much log data could be lost, so they were measured and not applied.</p>
+  <h2 id="dec">Owner decisions and their outcome</h2>
+  <div class="tablewrap"><table>
+    <thead><tr><th>ID</th><th>Decision</th><th>Outcome</th></tr></thead>
+    <tbody>
+      <tr><td class="id">D1</td><td>Approved: time-based 5 s fsync, forced at finalisation and shutdown</td><td class="st ok">Background syncer. Reader-thread logging 1,045 → 483 µs per poll against the previous build, 0 fsync on the reader. Up to ~5 s of rows at risk on an unexpected power loss; a graceful shutdown loses nothing.</td></tr>
+      <tr><td class="id">D2</td><td>Retain colour pulses and heartbeat</td><td class="st no">No change. Only output-identical optimisations were made.</td></tr>
+      <tr><td class="id">D3</td><td>Conditional: snap bars within one drawn sub-cell, only if a net gain and indistinguishable</td><td class="st ok">Refresh −36 %, UI thread −10.6 %. 6.8 % of frames differ, each by exactly one cell on ≤ 3 bars for ≤ 0.3 s, mid-glide. Bars never arrive later.</td></tr>
+      <tr><td class="id">D4</td><td>Rejected: no persistence, smoothing or hysteresis on deviation feedback</td><td class="st ok">Nothing added. A test confirms boost, rail and air deviations light their card on the same tick and clear on the next.</td></tr>
+    </tbody>
+  </table></div>
   <figure>
-    <h3>UI-thread time per tick under each option</h3>
+    <h3>Context: UI-thread time per tick under each option (measured before the decisions)</h3>
     <div class="chart" id="c-variants"></div>
-    <figcaption>ms per tick, mean of two runs. "Pulses frozen" holds the heartbeat and alert-border colours steady. "Easing off" makes bars jump straight to their new value.</figcaption>
+    <figcaption>ms per tick, mean of two runs. The pulses stayed (D2). Instead of turning easing off, D3 finishes a glide only once it can no longer change a drawn cell.</figcaption>
   </figure>
-  <ul>
-    <li><b>D1 · fsync cadence.</b> Logs are forced to the SD card about 1.3 times per poll on the reader thread, which delays the next ECU request. Syncing every 5 seconds instead would cut this, with up to 5 s of log at risk on an unexpected power loss. The UPS and graceful shutdown now cover the normal ignition-off case.</li>
-    <li><b>D2 · Colour pulses.</b> Freezing them saved 35–45 % of UI-thread time. Lighter options are to pulse at 5 Hz, or to pulse only the small heartbeat glyph instead of whole card borders.</li>
-    <li><b>D3 · Bar easing.</b> Turning easing off saved about 25 %. A lighter option is to snap once the bar is within one drawn sub-cell of its target.</li>
-  </ul>
 </section>
 
 <section aria-labelledby="poll">
@@ -182,7 +188,10 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; max-width: 78ch; }
       <tr><td>ISO-TP reassembly unchanged on real data</td><td>724,084 recorded responses</td><td class="st ok">Identical bodies and statuses</td></tr>
       <tr><td>LED output bit-identical</td><td>22,200 ticks at 50 Hz with varying ambient light</td><td class="st ok">Identical frames and brightness</td></tr>
       <tr><td>Dashboard frames identical</td><td>2,100 recorded ticks (normal and debug view) + 480 synthetic ticks with brightness changes and alerts</td><td class="st ok">SHA-256 of every exported frame matches</td></tr>
-      <tr><td>Regression tests</td><td>28 new tests; each defect test fails on <code>bdae72c</code></td><td class="st ok">146 pass</td></tr>
+      <tr><td>Dashboard frames under D3</td><td>2,100 recorded ticks, snapping on vs off</td><td class="st ok">143 ticks differ, each by one cell on ≤ 3 bars for ≤ 0.3 s</td></tr>
+      <tr><td>D1 durability</td><td>Tests: no reader-thread fsync, syncer interval, forced sync of every stream and summary file at close, fsync errors recorded</td><td class="st ok">Pass</td></tr>
+      <tr><td>Regression tests</td><td>60 new tests; every defect regression test among them fails on <code>bdae72c</code></td><td class="st ok">178 pass</td></tr>
+      <tr><td>Independent code reviews</td><td>Two fresh-context reviews of the full change set</td><td class="st ok">No high or medium findings; 6 low-severity items fixed</td></tr>
       <tr><td>Archive corruption still detected without <code>testzip()</code></td><td>Stored entry with one flipped byte</td><td class="st ok">Verification raises <code>BadZipFile</code></td></tr>
     </tbody>
   </table></div>
@@ -199,6 +208,7 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; max-width: 78ch; }
       <tr><td class="id">H4</td><td>Fill the log filesystem while live</td><td>Dashboard keeps updating; no reconnect loop</td></tr>
       <tr><td class="id">H5</td><td>BlinkStick behaviour</td><td>Unchanged colours, width, marker and regen amber</td></tr>
       <tr><td class="id">H7</td><td>Boot with a loose completed journey</td><td>Archive created and verified; sources removed</td></tr>
+      <tr><td class="id">H9–H14</td><td>Readability of the new rows on the HyperPixel, lambda warm-up, fuel economy against fill-ups, D1 durability, D2/D3 visuals, fuel-cut cue</td><td>See <code>hardware-validation.md</code></td></tr>
     </tbody>
   </table></div>
 </section>
@@ -219,11 +229,13 @@ const FINDINGS = [
   ["P3","med","Alert pulses re-assigned unchanged styles and re-rasterised the card texture each tick.","ok","Done, frame-identical","8933bd0"],
   ["P4","low","Archives decompressed four times and compressed at level 9 at boot.","ok","Done","eebd8f8"],
   ["P5","low","Pass-1 scores computed then discarded (19 µs per poll).","no","Rejected: no meaningful gain","—"],
+  ["D1","med","fsync every 25 rows on the reader thread (~1.3 per poll).","ok","Owner-approved: 5 s background sync","ad86bfd"],
+  ["D3","low","Bars eased toward targets they already drew; settled cards rebuilt every tick.","ok","Owner-approved: cell snap + card skip","cd62722"],
   ["M1","low","Two divergent scoring implementations.","no","Deferred to scoring revision","—"],
   ["M2","low","Duplicated legacy alias columns in the decoded CSV.","no","Deferred: schema change","—"],
   ["M3","low","Serial reads busy-poll every 3 ms against the UI thread.","no","Deferred: needs adapter","—"],
   ["O1","obs","ECU poll cycle ~0.75 s against a 0.25 s setting; ~0.3 s spent in FoxDash.","wait","Measure on Pi (H2)","—"],
-  ["O2","obs","Flow-card alert active 58 % of a recorded drive.","no","Passed to WP2","—"],
+  ["O2","obs","Flow-card alert active 58 % of a recorded drive.","ok","Resolved in WP2","959ba4a"],
 ];
 const sevLabel = {high:"HIGH", med:"MEDIUM", low:"LOW", obs:"OBSERVATION"};
 document.getElementById("findings").innerHTML = FINDINGS.map(([id,sev,text,st,stText,commit]) =>
@@ -265,9 +277,9 @@ function hbars(id, rows, series, unit, digits) {
   });
 }
 const S = [{name: "baseline", color: "--base"}, {name: "after", color: "--now"}];
-hbars("c-budget", [["Dashboard UI", [67.67, 60.59]], ["Telemetry", [3.15, 2.24]], ["LED worker (50 Hz)", [4.19, 1.29]]], S, "ms CPU per second", 2);
-hbars("c-stages", [["Reader / decode", [348, 298]], ["Logging", [1595, 1053]], ["Scoring engine", [265, 220]], ["Publish + UI row", [211, 153]]], S, "µs per poll", 0);
-hbars("c-ui", [["refresh_dashboard", [2.15, 1.90]], ["Compositing", [4.62, 4.16]]], S, "ms per tick", 2);
+hbars("c-budget", [["Dashboard UI", [50.88, 44.41]], ["Telemetry", [2.67, 1.40]], ["LED worker (50 Hz)", [3.70, 1.22]]], S, "ms CPU per second", 2);
+hbars("c-stages", [["Reader / decode", [285, 265]], ["Logging", [1359, 475]], ["Scoring engine", [217, 206]], ["Publish + UI row", [191, 134]]], S, "µs per poll", 0);
+hbars("c-ui", [["refresh_dashboard", [1.66, 1.05]], ["Compositing", [3.43, 3.39]]], S, "ms per tick", 2);
 hbars("c-variants", [["As shipped", [6.58]], ["Easing off (D3)", [4.89]], ["Pulses frozen (D2)", [4.14]], ["Both", [3.24]]], [{name: "UI thread", color: "--now"}], "ms per tick", 2);
 
 (function pollChart() {
