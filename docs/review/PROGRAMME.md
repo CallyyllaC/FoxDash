@@ -70,11 +70,16 @@ Deferred (with justification).
 
 | ID | Decision | Owner ruling | Status |
 |---|---|---|---|
-| D1 | Log fsync cadence | **Approved:** time-based 5 s fsync, forced sync at finalisation and shutdown, logging failures stay isolated | In progress |
+| D1 | Log fsync cadence | **Approved:** time-based 5 s fsync, forced sync at finalisation and shutdown, logging failures stay isolated | Validated (`ad86bfd`): reader logging −54 %, 0 fsync on reader |
 | D2 | Dashboard colour pulses | **Retain** existing pulses, frequencies and heartbeat; only output-identical optimisations | Closed (no change) |
-| D3 | Bar easing snap within one sub-cell | **Conditional:** only with a measured net gain and indistinguishable visuals | In progress |
-| D4 | Alert persistence | **Rejected:** no persistence, smoothing or hysteresis; immediate deviation feedback is intended. Flow threshold correction accepted, to be documented. | Documentation in progress |
-| O-1 | Inferred units (soot g) | **Retain** physically plausible inferred units; classify confirmed / inferred / unknown; investigate competing interpretations | In progress |
+| D3 | Bar easing snap within one sub-cell | **Conditional:** only with a measured net gain and indistinguishable visuals | Validated (`cd62722`): refresh −36 %; ≤1 cell on ≤3 bars for ≤0.3 s |
+| D4 | Alert persistence | **Rejected:** no persistence, smoothing or hysteresis; immediate deviation feedback is intended. Flow threshold correction accepted, to be documented. | Closed: documented (wp2-ecu-findings §5a); immediacy tested (`4424d44`) |
+| O-1 | Inferred units (soot g) | **Retain** physically plausible inferred units; classify confirmed / inferred / unknown; investigate competing interpretations | Closed: unit classes in catalogue; soot g×0.001 supported (13–65 mg/km) |
+
+| — | Dashboard (WP2 discoveries) | Lambda + warm-up, Economy, "~" estimates, fuel-cut cue | Validated (`4166b0f`, `2a5bfff`, `4ad44eb`); screenshots in `screens/` |
+| — | Scores review | Every score re-scored on all polls; one cue fixed; scores otherwise identical | Validated (`wp2-score-review.md`) |
+| — | Regime-training smoke | Passes with declared deps (pandas 3.1.1, scikit-learn 1.9.1); now skips clearly without | Validated (`d2b00b6`) |
+| — | Independent final review | No high/medium findings; 3 low fixed | Validated (`4ad44eb`) |
 
 Additional owner requests (same date):
 
@@ -104,6 +109,17 @@ Additional owner requests (same date):
 | `adf2506` | 2 | docs(ecu): findings, catalogue, report, deployment plan |
 | `8e1b6be` | — | docs: consolidated summary and ledger |
 | `2cd88da` | 1 | fix: unknown-byte log robustness (final code review) |
+| `78ef92b` | — | docs: owner decisions recorded |
+| `ad86bfd` | D1 | perf: 5 s background fsync |
+| `cd62722` | D3 | perf: bar cell snap + settled-card skip |
+| `2a5bfff` | 2 | fix(scores): no "shift up" cue during fuel cut |
+| `4166b0f` | 2 | feat(dashboard): lambda and economy rows; "~" estimates |
+| `f9d807b` | — | docs: before/after screenshots |
+| `4424d44` | D4 | test: immediate deviation feedback |
+| `d2b00b6` | — | tools(smoke): regime trainer skip message |
+| `2f7bb34` | — | docs: score review, unit classes, D1–D4 outcomes |
+| `4ad44eb` | — | fix: final-review follow-ups |
+| `02c8afc` | — | docs: hardware checks H9–H14 |
 
 ## Reproducing the WP1 evidence
 
@@ -127,5 +143,7 @@ python tools/ecu/analyse.py CORPUS_DIR docs/review/data/ecu_evidence.json
 
 ## Next action
 
-Owner-decision phase in progress (see table above). Nothing has been
-deployed or pushed.
+Owner-decision phase implemented and validated locally. Remaining: the
+reports refresh with final benchmarks, then the separate deployment and
+hardware-validation phase (`deployment-plan.md`). Nothing has been deployed
+or pushed.

@@ -258,6 +258,21 @@ def main() -> int:
         bytemap[cmd] = cls
     out["bytemap"] = bytemap
 
+    # Soot accumulation per km on journeys without a regeneration (O-1 unit check).
+    rates = []
+    for c in np.unique(cap):
+        mm = np.where(cap == c)[0]
+        if len(mm) < 300 or (status[mm] == 0x1C).any():
+            continue
+        dt = np.diff(t[mm])
+        ok = (dt > 0) & (dt < 3)
+        km = float(np.sum(((spd[mm][1:] + spd[mm][:-1]) / 2 * dt / 3600)[ok]))
+        if km < 5:
+            continue
+        rates.append({"capture": captures[c][15:30], "km": rnd(km, 1), "mean_kmh": rnd(np.mean(spd[mm]), 0),
+                      "soot_counts_per_km": rnd((soot[mm][-1] - soot[mm][0]) / km, 1)})
+    out["soot_rates"] = sorted(rates, key=lambda r: r["mean_kmh"])
+
     with open(target, "w", encoding="utf-8") as handle:
         json.dump(out, handle, separators=(",", ":"))
     print(json.dumps({k: v for k, v in out.items() if k in ("polls", "captures", "header_agreement", "lambda", "life_vs_distance", "additive_identity_all_polls", "air_tracking")}, default=str)[:3000])
