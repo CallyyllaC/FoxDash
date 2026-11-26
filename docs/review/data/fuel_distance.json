@@ -1,0 +1,944 @@
+{
+ "polls": 127552,
+ "captures": 49,
+ "commands_recorded": [
+  "21C98001",
+  "21CA8001",
+  "21CB8001",
+  "21CC8001",
+  "21CD8001"
+ ],
+ "fields_tested": 209,
+ "rate": {
+  "top_by_r_rate": [
+   {
+    "cmd": "21C98001",
+    "off": 14,
+    "width": 2,
+    "r_rate": 0.962,
+    "r_inj": 1.0,
+    "r_rpm": 0.375,
+    "r_l100": 0.75,
+    "r_kml": -0.481,
+    "up_share": 0.506,
+    "r_growth_vs_fuel": 0.154,
+    "rate_gain": -0.038,
+    "r_growth_vs_km": 0.156
+   },
+   {
+    "cmd": "21CA8001",
+    "off": 6,
+    "width": 1,
+    "r_rate": 0.947,
+    "r_inj": 0.908,
+    "r_rpm": 0.522,
+    "r_l100": 0.718,
+    "r_kml": -0.362,
+    "up_share": 0.546,
+    "r_growth_vs_fuel": 0.187,
+    "rate_gain": 0.039,
+    "r_growth_vs_km": 0.194
+   },
+   {
+    "cmd": "21CA8001",
+    "off": 6,
+    "width": 2,
+    "r_rate": 0.946,
+    "r_inj": 0.9,
+    "r_rpm": 0.497,
+    "r_l100": 0.724,
+    "r_kml": -0.333,
+    "up_share": 0.544,
+    "r_growth_vs_fuel": 0.165,
+    "rate_gain": 0.046,
+    "r_growth_vs_km": 0.171
+   },
+   {
+    "cmd": "21CA8001",
+    "off": 8,
+    "width": 2,
+    "r_rate": 0.913,
+    "r_inj": 0.829,
+    "r_rpm": 0.598,
+    "r_l100": 0.639,
+    "r_kml": -0.282,
+    "up_share": 0.49,
+    "r_growth_vs_fuel": 0.089,
+    "rate_gain": 0.084,
+    "r_growth_vs_km": 0.097
+   },
+   {
+    "cmd": "21CA8001",
+    "off": 37,
+    "width": 2,
+    "r_rate": 0.903,
+    "r_inj": 0.873,
+    "r_rpm": 0.554,
+    "r_l100": 0.744,
+    "r_kml": -0.356,
+    "up_share": 0.497,
+    "r_growth_vs_fuel": 0.131,
+    "rate_gain": 0.03,
+    "r_growth_vs_km": 0.135
+   },
+   {
+    "cmd": "21CA8001",
+    "off": 8,
+    "width": 1,
+    "r_rate": 0.884,
+    "r_inj": 0.797,
+    "r_rpm": 0.586,
+    "r_l100": 0.622,
+    "r_kml": -0.261,
+    "up_share": 0.541,
+    "r_growth_vs_fuel": 0.328,
+    "rate_gain": 0.088,
+    "r_growth_vs_km": 0.336
+   },
+   {
+    "cmd": "21C98001",
+    "off": 10,
+    "width": 2,
+    "r_rate": 0.857,
+    "r_inj": 0.813,
+    "r_rpm": 0.709,
+    "r_l100": 0.579,
+    "r_kml": -0.481,
+    "up_share": 0.541,
+    "r_growth_vs_fuel": 0.294,
+    "rate_gain": 0.044,
+    "r_growth_vs_km": 0.297
+   },
+   {
+    "cmd": "21CA8001",
+    "off": 39,
+    "width": 2,
+    "r_rate": 0.851,
+    "r_inj": 0.803,
+    "r_rpm": 0.554,
+    "r_l100": 0.703,
+    "r_kml": -0.314,
+    "up_share": 0.504,
+    "r_growth_vs_fuel": 0.237,
+    "rate_gain": 0.048,
+    "r_growth_vs_km": 0.242
+   }
+  ],
+  "top_by_gain_over_inputs": [
+   {
+    "cmd": "21CA8001",
+    "off": 8,
+    "width": 1,
+    "r_rate": 0.884,
+    "r_inj": 0.797,
+    "r_rpm": 0.586,
+    "r_l100": 0.622,
+    "r_kml": -0.261,
+    "up_share": 0.541,
+    "r_growth_vs_fuel": 0.328,
+    "rate_gain": 0.088,
+    "r_growth_vs_km": 0.336
+   },
+   {
+    "cmd": "21CA8001",
+    "off": 8,
+    "width": 2,
+    "r_rate": 0.913,
+    "r_inj": 0.829,
+    "r_rpm": 0.598,
+    "r_l100": 0.639,
+    "r_kml": -0.282,
+    "up_share": 0.49,
+    "r_growth_vs_fuel": 0.089,
+    "rate_gain": 0.084,
+    "r_growth_vs_km": 0.097
+   },
+   {
+    "cmd": "21C98001",
+    "off": 4,
+    "width": 1,
+    "r_rate": 0.419,
+    "r_inj": 0.346,
+    "r_rpm": 0.215,
+    "r_l100": 0.383,
+    "r_kml": -0.183,
+    "up_share": 0.503,
+    "r_growth_vs_fuel": 0.087,
+    "rate_gain": 0.072,
+    "r_growth_vs_km": 0.101
+   },
+   {
+    "cmd": "21C98001",
+    "off": 4,
+    "width": 2,
+    "r_rate": 0.419,
+    "r_inj": 0.346,
+    "r_rpm": 0.215,
+    "r_l100": 0.383,
+    "r_kml": -0.183,
+    "up_share": 0.503,
+    "r_growth_vs_fuel": 0.087,
+    "rate_gain": 0.072,
+    "r_growth_vs_km": 0.101
+   },
+   {
+    "cmd": "21CA8001",
+    "off": 5,
+    "width": 1,
+    "r_rate": 0.229,
+    "r_inj": 0.165,
+    "r_rpm": 0.153,
+    "r_l100": 0.249,
+    "r_kml": -0.078,
+    "up_share": 0.522,
+    "r_growth_vs_fuel": 0.327,
+    "rate_gain": 0.064,
+    "r_growth_vs_km": 0.336
+   },
+   {
+    "cmd": "21CA8001",
+    "off": 5,
+    "width": 2,
+    "r_rate": 0.23,
+    "r_inj": 0.166,
+    "r_rpm": 0.153,
+    "r_l100": 0.249,
+    "r_kml": -0.078,
+    "up_share": 0.538,
+    "r_growth_vs_fuel": 0.327,
+    "rate_gain": 0.064,
+    "r_growth_vs_km": 0.336
+   },
+   {
+    "cmd": "21C98001",
+    "off": 9,
+    "width": 1,
+    "r_rate": 0.718,
+    "r_inj": 0.669,
+    "r_rpm": 0.512,
+    "r_l100": 0.427,
+    "r_kml": -0.385,
+    "up_share": 0.546,
+    "r_growth_vs_fuel": 0.191,
+    "rate_gain": 0.05,
+    "r_growth_vs_km": 0.198
+   },
+   {
+    "cmd": "21C98001",
+    "off": 8,
+    "width": 2,
+    "r_rate": 0.718,
+    "r_inj": 0.669,
+    "r_rpm": 0.512,
+    "r_l100": 0.427,
+    "r_kml": -0.385,
+    "up_share": 0.546,
+    "r_growth_vs_fuel": 0.191,
+    "rate_gain": 0.05,
+    "r_growth_vs_km": 0.198
+   }
+  ]
+ },
+ "economy": {
+  "top_by_r_l100": [
+   {
+    "cmd": "21C98001",
+    "off": 14,
+    "width": 2,
+    "r_rate": 0.962,
+    "r_inj": 1.0,
+    "r_rpm": 0.375,
+    "r_l100": 0.75,
+    "r_kml": -0.481,
+    "up_share": 0.506,
+    "r_growth_vs_fuel": 0.154,
+    "rate_gain": -0.038,
+    "r_growth_vs_km": 0.156
+   },
+   {
+    "cmd": "21CA8001",
+    "off": 37,
+    "width": 2,
+    "r_rate": 0.903,
+    "r_inj": 0.873,
+    "r_rpm": 0.554,
+    "r_l100": 0.744,
+    "r_kml": -0.356,
+    "up_share": 0.497,
+    "r_growth_vs_fuel": 0.131,
+    "rate_gain": 0.03,
+    "r_growth_vs_km": 0.135
+   },
+   {
+    "cmd": "21CA8001",
+    "off": 6,
+    "width": 2,
+    "r_rate": 0.946,
+    "r_inj": 0.9,
+    "r_rpm": 0.497,
+    "r_l100": 0.724,
+    "r_kml": -0.333,
+    "up_share": 0.544,
+    "r_growth_vs_fuel": 0.165,
+    "rate_gain": 0.046,
+    "r_growth_vs_km": 0.171
+   },
+   {
+    "cmd": "21CA8001",
+    "off": 6,
+    "width": 1,
+    "r_rate": 0.947,
+    "r_inj": 0.908,
+    "r_rpm": 0.522,
+    "r_l100": 0.718,
+    "r_kml": -0.362,
+    "up_share": 0.546,
+    "r_growth_vs_fuel": 0.187,
+    "rate_gain": 0.039,
+    "r_growth_vs_km": 0.194
+   },
+   {
+    "cmd": "21CA8001",
+    "off": 39,
+    "width": 2,
+    "r_rate": 0.851,
+    "r_inj": 0.803,
+    "r_rpm": 0.554,
+    "r_l100": 0.703,
+    "r_kml": -0.314,
+    "up_share": 0.504,
+    "r_growth_vs_fuel": 0.237,
+    "rate_gain": 0.048,
+    "r_growth_vs_km": 0.242
+   },
+   {
+    "cmd": "21C98001",
+    "off": 38,
+    "width": 2,
+    "r_rate": 0.766,
+    "r_inj": 0.846,
+    "r_rpm": 0.046,
+    "r_l100": 0.7,
+    "r_kml": -0.506,
+    "up_share": 0.481,
+    "r_growth_vs_fuel": -0.271,
+    "rate_gain": -0.08,
+    "r_growth_vs_km": -0.269
+   },
+   {
+    "cmd": "21C98001",
+    "off": 36,
+    "width": 2,
+    "r_rate": 0.761,
+    "r_inj": 0.842,
+    "r_rpm": 0.044,
+    "r_l100": 0.695,
+    "r_kml": -0.517,
+    "up_share": 0.481,
+    "r_growth_vs_fuel": -0.142,
+    "rate_gain": -0.081,
+    "r_growth_vs_km": -0.146
+   },
+   {
+    "cmd": "21C98001",
+    "off": 32,
+    "width": 2,
+    "r_rate": 0.753,
+    "r_inj": 0.833,
+    "r_rpm": 0.033,
+    "r_l100": 0.693,
+    "r_kml": -0.511,
+    "up_share": 0.48,
+    "r_growth_vs_fuel": -0.126,
+    "rate_gain": -0.081,
+    "r_growth_vs_km": -0.131
+   }
+  ],
+  "top_by_r_kml": [
+   {
+    "cmd": "21CB8001",
+    "off": 4,
+    "width": 1,
+    "r_rate": -0.617,
+    "r_inj": -0.692,
+    "r_rpm": -0.121,
+    "r_l100": -0.339,
+    "r_kml": 0.675,
+    "up_share": 0.482,
+    "r_growth_vs_fuel": 0.488,
+    "rate_gain": -0.074,
+    "r_growth_vs_km": 0.489
+   },
+   {
+    "cmd": "21CB8001",
+    "off": 4,
+    "width": 2,
+    "r_rate": -0.615,
+    "r_inj": -0.691,
+    "r_rpm": -0.118,
+    "r_l100": -0.343,
+    "r_kml": 0.675,
+    "up_share": 0.528,
+    "r_growth_vs_fuel": 0.491,
+    "rate_gain": -0.076,
+    "r_growth_vs_km": 0.492
+   },
+   {
+    "cmd": "21CB8001",
+    "off": 7,
+    "width": 2,
+    "r_rate": -0.637,
+    "r_inj": -0.741,
+    "r_rpm": -0.086,
+    "r_l100": -0.452,
+    "r_kml": 0.611,
+    "up_share": 0.529,
+    "r_growth_vs_fuel": 0.378,
+    "rate_gain": -0.103,
+    "r_growth_vs_km": 0.376
+   },
+   {
+    "cmd": "21CB8001",
+    "off": 7,
+    "width": 1,
+    "r_rate": -0.604,
+    "r_inj": -0.711,
+    "r_rpm": -0.052,
+    "r_l100": -0.437,
+    "r_kml": 0.561,
+    "up_share": 0.507,
+    "r_growth_vs_fuel": 0.452,
+    "rate_gain": -0.107,
+    "r_growth_vs_km": 0.45
+   },
+   {
+    "cmd": "21C98001",
+    "off": 34,
+    "width": 2,
+    "r_rate": 0.744,
+    "r_inj": 0.826,
+    "r_rpm": 0.027,
+    "r_l100": 0.688,
+    "r_kml": -0.518,
+    "up_share": 0.482,
+    "r_growth_vs_fuel": -0.002,
+    "rate_gain": -0.081,
+    "r_growth_vs_km": -0.004
+   },
+   {
+    "cmd": "21C98001",
+    "off": 36,
+    "width": 2,
+    "r_rate": 0.761,
+    "r_inj": 0.842,
+    "r_rpm": 0.044,
+    "r_l100": 0.695,
+    "r_kml": -0.517,
+    "up_share": 0.481,
+    "r_growth_vs_fuel": -0.142,
+    "rate_gain": -0.081,
+    "r_growth_vs_km": -0.146
+   },
+   {
+    "cmd": "21C98001",
+    "off": 32,
+    "width": 2,
+    "r_rate": 0.753,
+    "r_inj": 0.833,
+    "r_rpm": 0.033,
+    "r_l100": 0.693,
+    "r_kml": -0.511,
+    "up_share": 0.48,
+    "r_growth_vs_fuel": -0.126,
+    "rate_gain": -0.081,
+    "r_growth_vs_km": -0.131
+   },
+   {
+    "cmd": "21C98001",
+    "off": 38,
+    "width": 2,
+    "r_rate": 0.766,
+    "r_inj": 0.846,
+    "r_rpm": 0.046,
+    "r_l100": 0.7,
+    "r_kml": -0.506,
+    "up_share": 0.481,
+    "r_growth_vs_fuel": -0.271,
+    "rate_gain": -0.08,
+    "r_growth_vs_km": -0.269
+   }
+  ]
+ },
+ "counters": [
+  {
+   "cmd": "21CB8001",
+   "off": 35,
+   "width": 2,
+   "r_rate": -0.001,
+   "r_inj": -0.002,
+   "r_rpm": 0.009,
+   "r_l100": 0.011,
+   "r_kml": 0.013,
+   "up_share": 1.0,
+   "r_growth_vs_fuel": 0.997,
+   "rate_gain": -0.007,
+   "r_growth_vs_km": 0.997
+  },
+  {
+   "cmd": "21CB8001",
+   "off": 35,
+   "width": 1,
+   "r_rate": -0.008,
+   "r_inj": -0.006,
+   "r_rpm": 0.0,
+   "r_l100": 0.011,
+   "r_kml": 0.015,
+   "up_share": 1.0,
+   "r_growth_vs_fuel": 0.606,
+   "rate_gain": 0.001,
+   "r_growth_vs_km": 0.589
+  },
+  {
+   "cmd": "21CB8001",
+   "off": 34,
+   "width": 2,
+   "r_rate": -0.008,
+   "r_inj": -0.006,
+   "r_rpm": 0.0,
+   "r_l100": 0.011,
+   "r_kml": 0.015,
+   "up_share": 1.0,
+   "r_growth_vs_fuel": 0.606,
+   "rate_gain": 0.001,
+   "r_growth_vs_km": 0.589
+  },
+  {
+   "cmd": "21CB8001",
+   "off": 29,
+   "width": 1,
+   "r_rate": -0.013,
+   "r_inj": -0.008,
+   "r_rpm": -0.017,
+   "r_l100": -0.018,
+   "r_kml": 0.01,
+   "up_share": 0.996,
+   "r_growth_vs_fuel": -0.073,
+   "rate_gain": -0.004,
+   "r_growth_vs_km": -0.085
+  },
+  {
+   "cmd": "21CB8001",
+   "off": 29,
+   "width": 2,
+   "r_rate": -0.013,
+   "r_inj": -0.008,
+   "r_rpm": -0.017,
+   "r_l100": -0.018,
+   "r_kml": 0.01,
+   "up_share": 0.996,
+   "r_growth_vs_fuel": -0.073,
+   "rate_gain": -0.004,
+   "r_growth_vs_km": -0.085
+  },
+  {
+   "cmd": "21CB8001",
+   "off": 28,
+   "width": 2,
+   "r_rate": -0.012,
+   "r_inj": -0.002,
+   "r_rpm": -0.023,
+   "r_l100": 0.016,
+   "r_kml": 0.003,
+   "up_share": 0.999,
+   "r_growth_vs_fuel": -0.068,
+   "rate_gain": -0.012,
+   "r_growth_vs_km": -0.077
+  }
+ ],
+ "distance": {
+  "captures_with_counter": 49,
+  "first": {
+   "capture": "psa_raw_blocks_mapped_engine_20260617_212708.csv",
+   "date": "2026-06-17T21:27",
+   "first_km": 160344,
+   "last_km": 160344,
+   "integrated_km": 1.5
+  },
+  "last": {
+   "capture": "psa_raw_blocks_20260704_044530.csv",
+   "date": "2026-07-04T04:45",
+   "first_km": 162576,
+   "last_km": 162696,
+   "integrated_km": 117.6
+  },
+  "span_days": 16.3,
+  "counter_rise_km": 2232,
+  "integrated_speed_km": 1904.3,
+  "km_per_day_during_captures": 107.4,
+  "extrapolated_km_on_odometer_date": 177562.0,
+  "odometer_reading_km": [
+   169000.0,
+   172200.0
+  ],
+  "odometer_date": "2026-11-26",
+  "days_since_last_capture": 144.8,
+  "km_per_day_needed_since_last_capture": [
+   43.5,
+   65.6
+  ],
+  "miles_reading_if_counter_were_miles": [
+   162696,
+   "far above the 105,000-107,000 mi odometer"
+  ],
+  "dpf_life_plus_counter_km": {
+   "min": 175664,
+   "median": 175928,
+   "max": 176120
+  },
+  "per_capture": [
+   {
+    "capture": "psa_raw_blocks_mapped_engine_20260617_212708.csv",
+    "date": "2026-06-17T21:27",
+    "first_km": 160344,
+    "last_km": 160344,
+    "integrated_km": 1.5
+   },
+   {
+    "capture": "psa_raw_blocks_mapped_engine_20260617_212712.csv",
+    "date": "2026-06-17T21:27",
+    "first_km": 160344,
+    "last_km": 160352,
+    "integrated_km": 1.5
+   },
+   {
+    "capture": "psa_raw_blocks_20260619_160101.csv",
+    "date": "2026-06-19T16:01",
+    "first_km": 160352,
+    "last_km": 160360,
+    "integrated_km": 6.8
+   },
+   {
+    "capture": "psa_raw_blocks_20260621_150007.csv",
+    "date": "2026-06-21T15:00",
+    "first_km": 160360,
+    "last_km": 160360,
+    "integrated_km": 0.0
+   },
+   {
+    "capture": "psa_raw_blocks_20260621_150008.csv",
+    "date": "2026-06-21T15:00",
+    "first_km": 160360,
+    "last_km": 160360,
+    "integrated_km": 0.0
+   },
+   {
+    "capture": "psa_raw_blocks_20260621_150011.csv",
+    "date": "2026-06-21T15:00",
+    "first_km": 160360,
+    "last_km": 160376,
+    "integrated_km": 10.1
+   },
+   {
+    "capture": "psa_raw_blocks_20260621_151022.csv",
+    "date": "2026-06-21T15:10",
+    "first_km": 160376,
+    "last_km": 160384,
+    "integrated_km": 9.9
+   },
+   {
+    "capture": "psa_raw_blocks_20260621_152033.csv",
+    "date": "2026-06-21T15:20",
+    "first_km": 160384,
+    "last_km": 160496,
+    "integrated_km": 117.4
+   },
+   {
+    "capture": "psa_raw_blocks_20260621_165626.csv",
+    "date": "2026-06-21T16:56",
+    "first_km": 160496,
+    "last_km": 160616,
+    "integrated_km": 117.5
+   },
+   {
+    "capture": "psa_raw_blocks_20260621_181210.csv",
+    "date": "2026-06-21T18:12",
+    "first_km": 160616,
+    "last_km": 160736,
+    "integrated_km": 121.8
+   },
+   {
+    "capture": "psa_raw_blocks_20260621_194804.csv",
+    "date": "2026-06-21T19:48",
+    "first_km": 160736,
+    "last_km": 160736,
+    "integrated_km": 0.0
+   },
+   {
+    "capture": "psa_raw_blocks_20260621_194813.csv",
+    "date": "2026-06-21T19:48",
+    "first_km": 160736,
+    "last_km": 160856,
+    "integrated_km": 118.0
+   },
+   {
+    "capture": "psa_raw_blocks_20260621_212405.csv",
+    "date": "2026-06-21T21:24",
+    "first_km": 160856,
+    "last_km": 160968,
+    "integrated_km": 117.3
+   },
+   {
+    "capture": "psa_raw_blocks_20260621_224953.csv",
+    "date": "2026-06-21T22:49",
+    "first_km": 160968,
+    "last_km": 160976,
+    "integrated_km": 2.8
+   },
+   {
+    "capture": "psa_raw_blocks_20260621_225457.csv",
+    "date": "2026-06-21T22:54",
+    "first_km": 160976,
+    "last_km": 160976,
+    "integrated_km": 5.7
+   },
+   {
+    "capture": "psa_raw_blocks_20260621_230003.csv",
+    "date": "2026-06-21T23:00",
+    "first_km": 160976,
+    "last_km": 161088,
+    "integrated_km": 114.2
+   },
+   {
+    "capture": "psa_raw_blocks_20260622_002048.csv",
+    "date": "2026-06-22T00:20",
+    "first_km": 161088,
+    "last_km": 161088,
+    "integrated_km": 0.0
+   },
+   {
+    "capture": "psa_raw_blocks_20260622_002052.csv",
+    "date": "2026-06-22T00:20",
+    "first_km": 161088,
+    "last_km": 161096,
+    "integrated_km": 1.7
+   },
+   {
+    "capture": "psa_raw_blocks_20260703_143003.csv",
+    "date": "2026-07-03T14:30",
+    "first_km": 161496,
+    "last_km": 161520,
+    "integrated_km": 26.3
+   },
+   {
+    "capture": "psa_raw_blocks_20260703_151028.csv",
+    "date": "2026-07-03T15:10",
+    "first_km": 161520,
+    "last_km": 161520,
+    "integrated_km": 0.0
+   },
+   {
+    "capture": "psa_raw_blocks_20260703_151032.csv",
+    "date": "2026-07-03T15:10",
+    "first_km": 161520,
+    "last_km": 161552,
+    "integrated_km": 27.1
+   },
+   {
+    "capture": "psa_raw_blocks_20260703_153556.csv",
+    "date": "2026-07-03T15:35",
+    "first_km": 161552,
+    "last_km": 161560,
+    "integrated_km": 13.6
+   },
+   {
+    "capture": "psa_raw_blocks_20260703_153606.csv",
+    "date": "2026-07-03T15:36",
+    "first_km": 161552,
+    "last_km": 161552,
+    "integrated_km": 1.0
+   },
+   {
+    "capture": "psa_raw_blocks_20260703_160618.csv",
+    "date": "2026-07-03T16:06",
+    "first_km": 161560,
+    "last_km": 161576,
+    "integrated_km": 10.6
+   },
+   {
+    "capture": "psa_raw_blocks_20260703_161629.csv",
+    "date": "2026-07-03T16:16",
+    "first_km": 161576,
+    "last_km": 161584,
+    "integrated_km": 12.0
+   },
+   {
+    "capture": "psa_raw_blocks_20260703_162643.csv",
+    "date": "2026-07-03T16:26",
+    "first_km": 161584,
+    "last_km": 161704,
+    "integrated_km": 117.3
+   },
+   {
+    "capture": "psa_raw_blocks_20260703_175230.csv",
+    "date": "2026-07-03T17:52",
+    "first_km": 161704,
+    "last_km": 161816,
+    "integrated_km": 114.3
+   },
+   {
+    "capture": "psa_raw_blocks_20260703_191821.csv",
+    "date": "2026-07-03T19:18",
+    "first_km": 161816,
+    "last_km": 161816,
+    "integrated_km": 1.0
+   },
+   {
+    "capture": "psa_raw_blocks_20260703_191828.csv",
+    "date": "2026-07-03T19:18",
+    "first_km": 161816,
+    "last_km": 161832,
+    "integrated_km": 12.2
+   },
+   {
+    "capture": "psa_raw_blocks_20260703_192840.csv",
+    "date": "2026-07-03T19:28",
+    "first_km": 161832,
+    "last_km": 161840,
+    "integrated_km": 13.3
+   },
+   {
+    "capture": "psa_raw_blocks_20260703_193851.csv",
+    "date": "2026-07-03T19:38",
+    "first_km": 161840,
+    "last_km": 161848,
+    "integrated_km": 1.0
+   },
+   {
+    "capture": "psa_raw_blocks_20260703_193859.csv",
+    "date": "2026-07-03T19:38",
+    "first_km": 161848,
+    "last_km": 161960,
+    "integrated_km": 117.4
+   },
+   {
+    "capture": "psa_raw_blocks_20260703_211451.csv",
+    "date": "2026-07-03T21:14",
+    "first_km": 161960,
+    "last_km": 162080,
+    "integrated_km": 118.3
+   },
+   {
+    "capture": "psa_raw_blocks_20260703_225052.csv",
+    "date": "2026-07-03T22:50",
+    "first_km": 162080,
+    "last_km": 162080,
+    "integrated_km": 1.4
+   },
+   {
+    "capture": "psa_raw_blocks_20260703_225053.csv",
+    "date": "2026-07-03T22:50",
+    "first_km": 162080,
+    "last_km": 162080,
+    "integrated_km": 1.1
+   },
+   {
+    "capture": "psa_raw_blocks_20260703_225055.csv",
+    "date": "2026-07-03T22:50",
+    "first_km": 162080,
+    "last_km": 162096,
+    "integrated_km": 12.2
+   },
+   {
+    "capture": "psa_raw_blocks_20260703_230103.csv",
+    "date": "2026-07-03T23:01",
+    "first_km": 162096,
+    "last_km": 162104,
+    "integrated_km": 11.9
+   },
+   {
+    "capture": "psa_raw_blocks_20260703_231121.csv",
+    "date": "2026-07-03T23:11",
+    "first_km": 162104,
+    "last_km": 162120,
+    "integrated_km": 12.2
+   },
+   {
+    "capture": "psa_raw_blocks_20260703_232129.csv",
+    "date": "2026-07-03T23:21",
+    "first_km": 162120,
+    "last_km": 162128,
+    "integrated_km": 12.0
+   },
+   {
+    "capture": "psa_raw_blocks_20260703_233140.csv",
+    "date": "2026-07-03T23:31",
+    "first_km": 162128,
+    "last_km": 162128,
+    "integrated_km": 0.9
+   },
+   {
+    "capture": "psa_raw_blocks_20260703_233148.csv",
+    "date": "2026-07-03T23:31",
+    "first_km": 162136,
+    "last_km": 162248,
+    "integrated_km": 117.4
+   },
+   {
+    "capture": "psa_raw_blocks_20260704_010244.csv",
+    "date": "2026-07-04T01:02",
+    "first_km": 162248,
+    "last_km": 162368,
+    "integrated_km": 117.6
+   },
+   {
+    "capture": "psa_raw_blocks_20260704_022335.csv",
+    "date": "2026-07-04T02:23",
+    "first_km": 162368,
+    "last_km": 162368,
+    "integrated_km": 1.4
+   },
+   {
+    "capture": "psa_raw_blocks_20260704_022844.csv",
+    "date": "2026-07-04T02:28",
+    "first_km": 162368,
+    "last_km": 162384,
+    "integrated_km": 13.0
+   },
+   {
+    "capture": "psa_raw_blocks_20260704_023857.csv",
+    "date": "2026-07-04T02:38",
+    "first_km": 162384,
+    "last_km": 162392,
+    "integrated_km": 12.1
+   },
+   {
+    "capture": "psa_raw_blocks_20260704_024919.csv",
+    "date": "2026-07-04T02:49",
+    "first_km": 162440,
+    "last_km": 162448,
+    "integrated_km": 12.2
+   },
+   {
+    "capture": "psa_raw_blocks_20260704_025922.csv",
+    "date": "2026-07-04T02:59",
+    "first_km": 162448,
+    "last_km": 162464,
+    "integrated_km": 12.2
+   },
+   {
+    "capture": "psa_raw_blocks_20260704_030935.csv",
+    "date": "2026-07-04T03:09",
+    "first_km": 162464,
+    "last_km": 162576,
+    "integrated_km": 117.5
+   },
+   {
+    "capture": "psa_raw_blocks_20260704_044530.csv",
+    "date": "2026-07-04T04:45",
+    "first_km": 162576,
+    "last_km": 162696,
+    "integrated_km": 117.6
+   }
+  ]
+ }
+}
