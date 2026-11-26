@@ -306,9 +306,11 @@ def update_fuel_economy(canonical: dict[str, Any], rolling: TelemetryRollingStat
 
 
 # After every engine start the ECU reports a fixed lambda (1.03-1.05, raw
-# O2 signal pinned near 2026) for 34-284 s while the sensor heats; the real
-# idle lambda is 2.5x higher (WP2, 21 cold starts). Lambda is published as
-# ready once it first leaves this band and stays ready until the engine stops.
+# O2 signal pinned near 2026) until the sensor first responds (median 5 s,
+# up to 151 s over 81 recorded starts); readings then converge on the
+# air/fuel value over 34-284 s from a cold start. Lambda is published as
+# ready once it first leaves this band and stays ready until the engine
+# stops (WP2).
 LAMBDA_WARMUP_BAND = (1.030, 1.050)
 
 
