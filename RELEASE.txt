@@ -1,0 +1,10 @@
+FoxDash Pi Release
+Date: 2026-09-08
+Source main commit: 230069fdab2d903a2d87685c232bd0fb97d9b3d7
+
+Pi quick start:
+  ./scripts/linux/setup.sh
+  ./scripts/linux/run_live.sh
+
+Existing installs can normally replace the application directory, while live logs remain in ~/CarOBD/logs.
+This package intentionally excludes tests, simulator/sample data, Windows tooling, documentation assets, and offline ML-training dependencies.
