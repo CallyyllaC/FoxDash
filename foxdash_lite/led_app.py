@@ -33,6 +33,7 @@ BLACK: Final[RGBW] = (0, 0, 0, 0)
 WHITE: Final[RGBW] = (12, 28, 44, 220)
 CYAN: Final[RGBW] = (0, 165, 255, 0)
 FUCHSIA: Final[RGBW] = (255, 0, 135, 0)
+PURPLE: Final[RGBW] = (150, 0, 255, 0)
 RED: Final[RGBW] = (255, 0, 0, 0)
 DIM_CYAN: Final[RGBW] = (0, 45, 75, 0)
 DIM_RED: Final[RGBW] = (85, 0, 0, 0)
@@ -45,7 +46,7 @@ FloatFrame = tuple[FloatPixel, ...]
 
 # Economy colour uses a perceptual transfer curve derived from the historical
 # score distribution. The underlying score remains untouched; only the physical
-# colour uses more of the available red -> fuchsia -> cyan -> white range.
+# colour uses more of the available red -> fuchsia -> purple -> cyan -> white range.
 EFFICIENCY_VISUAL_CURVE: Final[tuple[tuple[float, float], ...]] = (
     (50.0, 0.0),
     (60.0, 22.0),
@@ -72,8 +73,10 @@ MOOD_WIDTH_CURVE: Final[tuple[tuple[float, float], ...]] = (
 
 EFFICIENCY_PALETTE: Final[tuple[tuple[float, RGBW], ...]] = (
     (0.0, RED),
-    (35.0, RED),
-    (55.0, FUCHSIA),
+    (22.0, RED),
+    (27.0, FUCHSIA),
+    (32.0, PURPLE),  # Raw efficiency 65: STEADY begins.
+    (59.2, PURPLE),  # Raw efficiency 78: EFFICIENT begins.
     (76.0, CYAN),
     (90.0, (0, 115, 175, 90)),
     (100.0, WHITE),
@@ -81,8 +84,11 @@ EFFICIENCY_PALETTE: Final[tuple[tuple[float, RGBW], ...]] = (
 
 MARKER_PALETTE: Final[tuple[tuple[float, RGBW], ...]] = (
     (0.0, RED),
-    (45.0, (255, 0, 95, 0)),
-    (60.0, (255, 0, 190, 0)),
+    (22.0, RED),
+    (27.0, FUCHSIA),
+    (32.0, PURPLE),
+    (59.2, PURPLE),
+    (76.0, (0, 215, 255, 0)),
     (82.0, (0, 215, 255, 0)),
     (100.0, (0, 225, 255, 0)),
 )

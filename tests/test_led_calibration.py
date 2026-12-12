@@ -55,6 +55,33 @@ class LedScoreCalibrationTests(unittest.TestCase):
         efficient = mapper.render(self._state(self._telemetry(efficiencyScore=92.0)), now=1.0)
         self.assertNotEqual(hard_work.frame, efficient.frame)
 
+    def test_steady_efficiency_renders_purple_across_the_score_range(self) -> None:
+        mapper = LedFrameMapper()
+        for score in (65.0, 68.0, 72.0, 77.9):
+            with self.subTest(score=score):
+                render = mapper.render(self._state(self._telemetry(efficiencyScore=score)), now=1.0)
+                lit = [pixel for pixel in render.frame if any(pixel)]
+                self.assertTrue(lit)
+                for red, green, blue, white in lit:
+                    self.assertGreater(blue, red)
+                    self.assertGreater(red, green)
+                    self.assertEqual(white, 0)
+
+    def test_low_efficiency_remains_red_and_regeneration_remains_amber(self) -> None:
+        mapper = LedFrameMapper()
+        for score in (40.0, 55.0, 60.0):
+            with self.subTest(score=score):
+                render = mapper.render(self._state(self._telemetry(efficiencyScore=score)), now=1.0)
+                self.assertTrue(any(pixel[0] for pixel in render.frame))
+                self.assertTrue(all(pixel[1:] == (0, 0, 0) for pixel in render.frame))
+        regen = mapper.render(
+            self._state(self._telemetry(efficiencyScore=72.0, dpfRegenerationActive=True)),
+            now=1.0,
+        )
+        self.assertEqual(regen.mode, "regen")
+        self.assertTrue(any(pixel[1] for pixel in regen.frame))
+        self.assertTrue(all(pixel[2:] == (0, 0) for pixel in regen.frame))
+
     def test_regen_colour_override_keeps_calibrated_mood_geometry(self) -> None:
         mapper = LedFrameMapper()
         normal = mapper.render(
